@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="sa">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#211a37">
+  <meta name="description" content="Text-to-Singing — संस्कृत और हिंदी पाठ के लिए मीडिया-सिंक गायन कार्यक्षेत्र।">
+  <title>Text-to-Singing | स्वर-साधिका</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #171326;
+      --panel: rgba(37, 31, 58, .92);
+      --panel-soft: rgba(255, 255, 255, .055);
+      --ink: #fff9ff;
+      --muted: #c6bdd8;
+      --accent: #e8b9e9;
+      --accent-strong: #c98bd4;
+      --gold: #f3d9a4;
+      --danger: #ffb4b4;
+      --line: rgba(255, 255, 255, .13);
+      --shadow: 0 22px 60px rgba(0, 0, 0, .28);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Noto Sans Devanagari", "Noto Sans", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; margin: 0; }
+    body {
+      min-height: 100dvh;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 12% 6%, rgba(166, 104, 174, .24), transparent 32rem),
+        radial-gradient(ellipse at 92% 90%, rgba(112, 99, 163, .19), transparent 30rem),
+        var(--page);
+    }
+    button, textarea, input { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, textarea:focus-visible, input:focus-visible {
+      outline: 3px solid var(--gold);
+      outline-offset: 3px;
+    }
+    .app-shell { width: min(1100px, 100%); margin: 0 auto; padding: 24px 18px 38px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark {
+      display: grid; place-items: center; flex: 0 0 46px; width: 46px; height: 46px;
+      border: 1px solid rgba(255,255,255,.2); border-radius: 16px;
+      color: var(--gold); background: linear-gradient(145deg, rgba(232,185,233,.2), rgba(243,217,164,.09));
+      font-size: 25px; box-shadow: var(--shadow);
+    }
+    h1 { margin: 0; font-size: clamp(1.2rem, 3.5vw, 1.7rem); letter-spacing: .01em; }
+    .subtitle { margin: 3px 0 0; color: var(--muted); font-size: .88rem; }
+    .language-switch { display: flex; gap: 6px; padding: 5px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-soft); }
+    .language-switch button {
+      min-width: 76px; padding: 8px 13px; border: 0; border-radius: 999px;
+      color: var(--muted); background: transparent; font-weight: 650;
+    }
+    .language-switch button[aria-pressed="true"] { color: #281c33; background: var(--accent); }
+    .workspace { display: grid; grid-template-columns: minmax(280px, .92fr) minmax(300px, 1.08fr); gap: 22px; align-items: start; }
+    .panel { padding: 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--panel); box-shadow: var(--shadow); }
+    .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+    h2 { margin: 0; font-size: 1.05rem; }
+    .language-note { color: var(--muted); font-size: .78rem; }
+    .text-entry {
+      display: block; width: 100%; min-height: 220px; resize: vertical; padding: 16px;
+      border: 1px solid rgba(255,255,255,.18); border-radius: 16px; color: var(--ink);
+      background: rgba(12, 9, 24, .55); line-height: 1.8; font-size: 1.06rem;
+    }
+    .text-entry::placeholder { color: #a99fba; }
+    .helper { margin: 9px 2px 18px; color: var(--muted); font-size: .8rem; line-height: 1.55; }
+    .upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .upload-button, .secondary-button, .sing-button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      min-height: 44px; padding: 10px 15px; border: 1px solid var(--line); border-radius: 13px;
+      color: var(--ink); background: rgba(255,255,255,.075); font-weight: 650;
+      transition: transform .15s ease, background .15s ease;
+    }
+    .upload-button:hover, .secondary-button:hover { background: rgba(255,255,255,.13); }
+    .upload-button:active, .secondary-button:active, .sing-button:active { transform: translateY(1px); }
+    .file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+    .file-name { min-width: 0; color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+    .media-panel { display: flex; flex-direction: column; gap: 14px; }
+    .media-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .ratio-label { color: var(--muted); font-size: .78rem; white-space: nowrap; }
+    .media-stage {
+      position: relative; display: grid; place-items: center; overflow: hidden; isolation: isolate;
+      width: min(100%, 430px); aspect-ratio: 9 / 16; margin: 0 auto;
+      border: 1px solid rgba(255,255,255,.2); border-radius: 22px;
+      background: linear-gradient(155deg, #4a385f, #1c1930 58%, #322644);
+      box-shadow: 0 18px 45px rgba(0,0,0,.35);
+    }
+    .media-stage::after {
+      position: absolute; z-index: 1; inset: 0; content: ""; pointer-events: none;
+      background: linear-gradient(180deg, rgba(0,0,0,.08), transparent 28%, transparent 70%, rgba(0,0,0,.23));
+    }
+    .media-stage img, .media-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .media-stage .empty-state { z-index: 0; padding: 26px; color: rgba(255,255,255,.78); text-align: center; }
+    .empty-icon { display: block; margin-bottom: 13px; font-size: 2.6rem; }
+    .current-line {
+      position: absolute; z-index: 2; top: 50%; left: 7%; width: 86%; transform: translateY(-50%);
+      padding: 15px 12px; border: 1px solid rgba(255,255,255,.24); border-radius: 16px;
+      color: #fff; background: rgba(17, 12, 27, .68); backdrop-filter: blur(7px);
+      font-size: clamp(1.15rem, 4.4vw, 1.7rem); font-weight: 750; line-height: 1.65;
+      text-align: center; text-wrap: pretty; overflow-wrap: anywhere; text-shadow: 0 2px 10px #000;
+    }
+    .current-line:empty { display: none; }
+    .sing-button { width: 100%; min-height: 52px; border: 0; color: #291b31; background: linear-gradient(100deg, var(--gold), var(--accent)); font-size: 1rem; }
+    .sing-button:hover { filter: brightness(1.05); }
+    .status { min-height: 1.35em; margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.5; text-align: center; }
+    .status[data-kind="error"] { color: var(--danger); }
+    .status[data-kind="success"] { color: #c9f2d2; }
+    .footnote { margin: 18px 3px 0; color: #a99fb9; font-size: .76rem; line-height: 1.6; }
+    .is-hidden { display: none !important; }
+
+    /* Immersive singing: all editing and control surfaces are removed from view. */
+    body.immersive { overflow: hidden; }
+    body.immersive .app-shell { width: 100%; height: 100dvh; padding: 0; }
+    body.immersive .topbar, body.immersive .editor-panel, body.immersive .media-heading,
+    body.immersive .sing-button, body.immersive .status, body.immersive .footnote { display: none !important; }
+    body.immersive .workspace { display: block; width: 100%; height: 100%; }
+    body.immersive .media-panel { width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: #000; box-shadow: none; }
+    body.immersive .media-stage { width: 100%; height: 100%; max-height: 100dvh; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; }
+    body.immersive .current-line { top: 50%; }
+    .media-stage:fullscreen { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; background: #000; }
+    .media-stage:fullscreen img, .media-stage:fullscreen video { object-fit: contain; }
+    @media (max-width: 760px) {
+      .app-shell { padding: 17px 13px 28px; }
+      .topbar { align-items: flex-start; flex-wrap: wrap; }
+      .workspace { grid-template-columns: 1fr; }
+      .media-stage { width: min(100%, 330px); }
+      .text-entry { min-height: 175px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <main class="app-shell" id="appShell">
+    <header class="topbar" id="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">♫</div>
+        <div>
+          <h1>Text-to-Singing</h1>
+          <p class="subtitle" id="subtitle">स्वर-साधिका · पाठ से मधुर गायन</p>
+        </div>
+      </div>
+      <div class="language-switch" role="group" aria-label="भाषा चुनें">
+        <button type="button" id="langSanskrit" aria-pressed="true" data-language="sa">संस्कृत</button>
+        <button type="button" id="langHindi" aria-pressed="false" data-language="hi">हिंदी</button>
+      </div>
+    </header>
+
+    <section class="workspace" aria-label="गायन कार्यक्षेत्र">
+      <section class="panel editor-panel" id="editorPanel" aria-labelledby="textHeading">
+        <div class="section-heading">
+          <h2 id="textHeading">अपना पाठ लिखें</h2>
+          <span class="language-note" id="languageNote">चयनित भाषा: संस्कृत</span>
+        </div>
+        <label class="is-hidden" for="sourceText">गायन के लिए पाठ</label>
+        <textarea id="sourceText" class="text-entry" spellcheck="false" lang="sa" placeholder="यहाँ संस्कृत मंत्र, श्लोक या स्तोत्र लिखें…"></textarea>
+        <p class="helper" id="textHelper">मूल पाठ ज्यों का त्यों इंजन को भेजा जाएगा। अक्षर, मात्रा या संयुक्ताक्षर अपने-आप नहीं बदले जाएँगे।</p>
+
+        <div class="section-heading">
+          <h2 id="mediaHeading">अपना मीडिया चुनें</h2>
+          <span class="language-note">फोटो / वीडियो</span>
+        </div>
+        <div class="upload-row">
+          <label class="upload-button" for="mediaPicker">＋ फोटो / वीडियो अपलोड करें</label>
+          <input class="file-input" id="mediaPicker" type="file" accept="image/*,video/*">
+          <span class="file-name" id="fileName" aria-live="polite">अभी कोई मीडिया चुना नहीं गया</span>
+        </div>
+        <p class="helper" id="mediaHelper">अपने डिवाइस की गैलरी से एक फोटो या वीडियो चुनें। चयनित मीडिया दाईं ओर 9:16 फ्रेम में दिखेगा।</p>
+      </section>
+
+      <section class="panel media-panel" id="mediaPanel" aria-labelledby="previewHeading">
+        <div class="media-heading">
+          <h2 id="previewHeading">मीडिया डिस्प्ले</h2>
+          <span class="ratio-label">9:16 · Portrait</span>
+        </div>
+        <div class="media-stage" id="mediaStage" aria-label="फोटो या वीडियो और वर्तमान गाई जा रही पंक्ति">
+          <div class="empty-state" id="emptyState">
+            <span class="empty-icon" aria-hidden="true">▧</span>
+            <strong>आपका मीडिया यहाँ दिखाई देगा</strong>
+            <p>गैलरी से फोटो या वीडियो चुनें</p>
+          </div>
+          <div class="current-line" id="currentLine" lang="sa" aria-live="polite" aria-atomic="true"></div>
+        </div>
+        <button type="button" class="sing-button" id="fullScreenSing">⛶ फुल स्क्रीन + गायन</button>
+        <p class="status" id="statusMessage" role="status" aria-live="polite">गायन इंजन जुड़ने पर यहाँ से गायन शुरू होगा।</p>
+      </section>
+    </section>
+    <p class="footnote" id="engineNote">ध्यान दें: यह पहला इंटरफ़ेस चरण है। वास्तविक स्त्री-स्वर गायन के लिए स्थानीय TextToSingingEngine मॉड्यूल का एकीकरण आवश्यक है। उपलब्ध इंजन के बिना यह पेज नकली आवाज़ या नकली गायन नहीं चलाएगा।</p>
+  </main>
+
+  <script>
+    "use strict";
+    (() => {
+      const byId = (id) => document.getElementById(id);
+      const elements = {
+        sourceText: byId("sourceText"),
+        mediaPicker: byId("mediaPicker"),
+        mediaStage: byId("mediaStage"),
+        emptyState: byId("emptyState"),
+        currentLine: byId("currentLine"),
+        fullScreenSing: byId("fullScreenSing"),
+        statusMessage: byId("statusMessage"),
+        fileName: byId("fileName"),
+        langSanskrit: byId("langSanskrit"),
+        langHindi: byId("langHindi"),
+        languageNote: byId("languageNote"),
+        textHelper: byId("textHelper"),
+        engineNote: byId("engineNote")
+      };
+      let selectedLanguage = "sa";
+      let mediaObjectUrl = null;
+      let mediaElement = null;
+      let activeSession = null;
+      let isImmersive = false;
+
+      const translations = {
+        sa: {
+          placeholder: "यहाँ संस्कृत मंत्र, श्लोक या स्तोत्र लिखें…",
+          note: "चयनित भाषा: संस्कृत",
+          textHelper: "मूल पाठ ज्यों का त्यों इंजन को भेजा जाएगा। अक्षर, मात्रा या संयुक्ताक्षर अपने-आप नहीं बदले जाएँगे।",
+          errorText: "कृपया गायन के लिए संस्कृत पाठ लिखें।",
+          noEngine: "स्थानीय गायन इंजन अभी जुड़ा नहीं है। अगली विकास फाइल में इसका एकीकरण किया जाएगा।",
+          engineError: "गायन शुरू नहीं हो सका। इंजन की स्थिति जाँचें।",
+          ready: "गायन शुरू है…",
+          complete: "गायन पूरा हुआ।",
+          unknownLine: "गायन के समय वर्तमान पंक्ति यहाँ दिखाई देगी।"
+        },
+        hi: {
+          placeholder: "यहाँ हिंदी भजन, कविता या पाठ लिखें…",
+          note: "चयनित भाषा: हिंदी",
+          textHelper: "मूल पाठ ज्यों का त्यों इंजन को भेजा जाएगा। शब्दों या विराम-चिह्नों में अपने-आप बदलाव नहीं होगा।",
+          errorText: "कृपया गायन के लिए हिंदी पाठ लिखें।",
+          noEngine: "स्थानीय गायन इंजन अभी जुड़ा नहीं है। अगली विकास फाइल में इसका एकीकरण किया जाएगा।",
+          engineError: "गायन शुरू नहीं हो सका। इंजन की स्थिति जाँचें।",
+          ready: "गायन शुरू है…",
+          complete: "गायन पूरा हुआ।",
+          unknownLine: "गायन के समय वर्तमान पंक्ति यहाँ दिखाई देगी।"
+        }
+      };
+
+      function setStatus(message, kind = "info") {
+        elements.statusMessage.textContent = message;
+        elements.statusMessage.dataset.kind = kind;
+      }
+
+      function selectLanguage(language) {
+        if (language !== "sa" && language !== "hi") return;
+        selectedLanguage = language;
+        const copy = translations[language];
+        elements.langSanskrit.setAttribute("aria-pressed", String(language === "sa"));
+        elements.langHindi.setAttribute("aria-pressed", String(language === "hi"));
+        elements.sourceText.lang = language;
+        elements.currentLine.lang = language;
+        elements.sourceText.placeholder = copy.placeholder;
+        elements.languageNote.textContent = copy.note;
+        elements.textHelper.textContent = copy.textHelper;
+      }
+
+      function releaseMediaUrl() {
+        if (mediaObjectUrl) {
+          URL.revokeObjectURL(mediaObjectUrl);
+          mediaObjectUrl = null;
+        }
+      }
+
+      function stopVideo() {
+        if (mediaElement instanceof HTMLVideoElement) {
+          mediaElement.loop = false;
+          mediaElement.pause();
+        }
+      }
+
+      function onVideoEnded() {
+        // Some browsers may dispatch "ended" despite loop; keep preview alive until singing completes.
+        if (activeSession && mediaElement instanceof HTMLVideoElement) {
+          mediaElement.currentTime = 0;
+          const playAttempt = mediaElement.play();
+          if (playAttempt && typeof playAttempt.catch === "function") playAttempt.catch(() => {});
+        }
+      }
+
+      function renderSelectedMedia(file) {
+        releaseMediaUrl();
+        if (mediaElement) {
+          mediaElement.removeEventListener("ended", onVideoEnded);
+          mediaElement.remove();
+          mediaElement = null;
+        }
+        elements.emptyState.classList.add("is-hidden");
+        elements.currentLine.textContent = "";
+        mediaObjectUrl = URL.createObjectURL(file);
+        const isVideo = file.type.startsWith("video/");
+        const node = document.createElement(isVideo ? "video" : "img");
+        node.className = "selected-media";
+        node.src = mediaObjectUrl;
+        if (isVideo) {
+          node.muted = true;
+          node.autoplay = true;
+          node.loop = true;
+          node.playsInline = true;
+          node.preload = "metadata";
+          node.addEventListener("ended", onVideoEnded);
+          const playAttempt = node.play();
+          if (playAttempt && typeof playAttempt.catch === "function") {
+            playAttempt.catch(() => setStatus("वीडियो प्रीव्यू चलाने के लिए डिस्प्ले पर टैप करें।"));
+          }
+        } else {
+          node.alt = "चयनित गैलरी फोटो";
+          node.decoding = "async";
+        }
+        elements.mediaStage.insertBefore(node, elements.currentLine);
+        mediaElement = node;
+        elements.fileName.textContent = file.name;
+      }
+
+      function exitImmersive() {
+        isImmersive = false;
+        document.body.classList.remove("immersive");
+        if (document.fullscreenElement && typeof document.exitFullscreen === "function") {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+
+      async function enterImmersive() {
+        isImmersive = true;
+        document.body.classList.add("immersive");
+        if (typeof elements.mediaStage.requestFullscreen === "function") {
+          try { await elements.mediaStage.requestFullscreen(); }
+          catch (_) { /* CSS immersive mode remains available if native fullscreen is denied. */ }
+        }
+      }
+
+      function finishSession() {
+        activeSession = null;
+        stopVideo();
+        exitImmersive();
+        setStatus(translations[selectedLanguage].complete, "success");
+      }
+
+      function failSession(error) {
+        activeSession = null;
+        stopVideo();
+        exitImmersive();
+        const detail = error && typeof error.message === "string" ? ` (${error.message})` : "";
+        setStatus(translations[selectedLanguage].engineError + detail, "error");
+      }
+
+      function onCurrentLine(payload) {
+        if (!activeSession || !payload || typeof payload.lineText !== "string") return;
+        // Display exactly the source line emitted by the singing engine; do not normalize or rewrite it.
+        elements.currentLine.textContent = payload.lineText;
+        if (Number.isInteger(payload.lineIndex)) {
+          elements.currentLine.dataset.lineIndex = String(payload.lineIndex);
+        }
+      }
+
+      async function startSinging() {
+        const originalText = elements.sourceText.value;
+        if (!originalText.trim()) {
+          setStatus(translations[selectedLanguage].errorText, "error");
+          elements.sourceText.focus();
+          return;
+        }
+        const engine = window.TextToSingingEngine;
+        if (!engine || typeof engine.sing !== "function") {
+          setStatus(translations[selectedLanguage].noEngine, "error");
+          return;
+        }
+        if (activeSession && typeof activeSession.stop === "function") {
+          try { await activeSession.stop(); } catch (_) { /* continue with new session */ }
+        }
+        activeSession = { stop: null };
+        elements.currentLine.textContent = "";
+        if (mediaElement instanceof HTMLVideoElement) {
+          mediaElement.loop = true;
+          const playAttempt = mediaElement.play();
+          if (playAttempt && typeof playAttempt.catch === "function") playAttempt.catch(() => {});
+        }
+        await enterImmersive();
+        setStatus(translations[selectedLanguage].ready);
+        try {
+          const result = await engine.sing({
+            text: originalText,
+            language: selectedLanguage,
+            onLineStart: onCurrentLine,
+            onComplete: finishSession,
+            onError: failSession
+          });
+          if (activeSession && result && typeof result.stop === "function") activeSession.stop = result.stop.bind(result);
+          if (result && result.completed === true) finishSession();
+        } catch (error) {
+          failSession(error);
+        }
+      }
+
+      elements.langSanskrit.addEventListener("click", () => selectLanguage("sa"));
+      elements.langHindi.addEventListener("click", () => selectLanguage("hi"));
+      elements.mediaPicker.addEventListener("change", (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        if (!(file.type.startsWith("image/") || file.type.startsWith("video/"))) {
+          setStatus("कृपया मान्य फोटो या वीडियो फ़ाइल चुनें।", "error");
+          event.target.value = "";
+          return;
+        }
+        renderSelectedMedia(file);
+        setStatus("मीडिया सफलतापूर्वक चुना गया।", "success");
+      });
+      elements.fullScreenSing.addEventListener("click", startSinging);
+      document.addEventListener("fullscreenchange", () => {
+        if (!document.fullscreenElement && isImmersive && !activeSession) exitImmersive();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && isImmersive && !activeSession) exitImmersive();
+      });
+      window.addEventListener("beforeunload", () => {
+        if (activeSession && typeof activeSession.stop === "function") activeSession.stop();
+        releaseMediaUrl();
+      });
+
+      // Public, documented adapter contract for the next local singing-engine module.
+      window.TextToSingingView = Object.freeze({
+        getSelectedLanguage: () => selectedLanguage,
+        getSourceText: () => elements.sourceText.value,
+        setCurrentLine: (lineText, lineIndex = null) => onCurrentLine({ lineText, lineIndex }),
+        complete: finishSession,
+        fail: failSession,
+        exitImmersive
+      });
+      selectLanguage("sa");
+    })();
+  </script>
+</body>
+</html>
