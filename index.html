@@ -103,6 +103,8 @@
       text-align: center; text-wrap: pretty; overflow-wrap: anywhere; text-shadow: 0 2px 10px #000;
     }
     .current-line:empty { display: none; }
+    .current-line[data-kind="error"] { border-color: rgba(255, 180, 180, .65); color: #ffe2e2; }
+    .current-line[data-kind="info"] { border-color: rgba(243, 217, 164, .65); }
     .sing-button { width: 100%; min-height: 52px; border: 0; color: #291b31; background: linear-gradient(100deg, var(--gold), var(--accent)); font-size: 1rem; }
     .sing-button:hover { filter: brightness(1.05); }
     .status { min-height: 1.35em; margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.5; text-align: center; }
@@ -112,13 +114,14 @@
     .is-hidden { display: none !important; }
 
     /* Immersive singing: all editing and control surfaces are removed from view. */
-    body.immersive { overflow: hidden; }
-    body.immersive .app-shell { width: 100%; height: 100dvh; padding: 0; }
+    html.immersive, body.immersive { width: 100%; height: 100%; min-height: 100%; overflow: hidden; background: #000; }
+    body.immersive { position: fixed; inset: 0; }
+    body.immersive .app-shell { position: fixed; inset: 0; z-index: 99999; width: 100vw; height: 100dvh; margin: 0; padding: 0; }
     body.immersive .topbar, body.immersive .editor-panel, body.immersive .media-heading,
     body.immersive .sing-button, body.immersive .status, body.immersive .footnote { display: none !important; }
     body.immersive .workspace { display: block; width: 100%; height: 100%; }
     body.immersive .media-panel { width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: #000; box-shadow: none; }
-    body.immersive .media-stage { width: 100%; height: 100%; max-height: 100dvh; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; }
+    body.immersive .media-stage { width: 100vw; height: 100dvh; max-height: none; aspect-ratio: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
     body.immersive .current-line { top: 50%; }
     .media-stage:fullscreen { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; background: #000; }
     .media-stage:fullscreen img, .media-stage:fullscreen video { object-fit: contain; }
@@ -187,9 +190,10 @@
         <p class="status" id="statusMessage" role="status" aria-live="polite">गायन इंजन जुड़ने पर यहाँ से गायन शुरू होगा।</p>
       </section>
     </section>
-    <p class="footnote" id="engineNote">ध्यान दें: यह पहला इंटरफ़ेस चरण है। वास्तविक स्त्री-स्वर गायन के लिए स्थानीय TextToSingingEngine मॉड्यूल का एकीकरण आवश्यक है। उपलब्ध इंजन के बिना यह पेज नकली आवाज़ या नकली गायन नहीं चलाएगा।</p>
+    <p class="footnote" id="engineNote">स्थानीय गायन इंजन लोड होता है; वास्तविक गायन के लिए सत्यापित ऑफ़लाइन मधुर महिला-स्वर प्रदाता आवश्यक है। प्रदाता उपलब्ध न होने पर App नकली आवाज़ नहीं चलाएगा।</p>
   </main>
 
+  <script src="./assets/js/engines/text-to-singing-engine.js"></script>
   <script>
     "use strict";
     (() => {
@@ -315,84 +319,178 @@
         elements.fileName.textContent = file.name;
       }
 
-      function exitImmersive() {
+      function hasNativeFullscreen() {
+        return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      }
+
+      function exitImmersive(requestNativeExit = true) {
         isImmersive = false;
         document.body.classList.remove("immersive");
-        if (document.fullscreenElement && typeof document.exitFullscreen === "function") {
-          document.exitFullscreen().catch(() => {});
+        document.documentElement.classList.remove("immersive");
+        if (requestNativeExit && hasNativeFullscreen()) {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen;
+          if (typeof exit === "function") {
+            try {
+              const result = exit.call(document);
+              if (result && typeof result.catch === "function") result.catch(() => {});
+            } catch (_) { /* The browser may already be leaving fullscreen. */ }
+          }
         }
       }
 
-      async function enterImmersive() {
+      // Call directly from the trusted click handler, before any await.
+      function enterImmersiveFromGesture() {
         isImmersive = true;
+        document.documentElement.classList.add("immersive");
         document.body.classList.add("immersive");
-        if (typeof elements.mediaStage.requestFullscreen === "function") {
-          try { await elements.mediaStage.requestFullscreen(); }
-          catch (_) { /* CSS immersive mode remains available if native fullscreen is denied. */ }
+
+        const root = document.documentElement;
+        const request = root.requestFullscreen || root.webkitRequestFullscreen;
+        if (typeof request !== "function") {
+          showCurrentLineMessage("इस ब्राउज़र में Native Fullscreen API उपलब्ध नहीं है। इमर्सिव डिस्प्ले सक्रिय है; बाहर आने के लिए स्क्रीन पर टैप करें।", "info");
+          return Promise.resolve(false);
+        }
+
+        let requestResult;
+        try {
+          requestResult = root.requestFullscreen
+            ? root.requestFullscreen({ navigationUI: "hide" })
+            : root.webkitRequestFullscreen();
+        } catch (firstError) {
+          try {
+            requestResult = root.requestFullscreen
+              ? root.requestFullscreen()
+              : root.webkitRequestFullscreen();
+          } catch (secondError) {
+            showCurrentLineMessage("ब्राउज़र ने पूर्ण स्क्रीन की अनुमति नहीं दी। इमर्सिव डिस्प्ले सक्रिय है; बाहर आने के लिए स्क्रीन पर टैप करें।", "error");
+            return Promise.resolve(false);
+          }
+        }
+
+        return Promise.resolve(requestResult).then(() => true).catch(() => {
+          showCurrentLineMessage("ब्राउज़र ने पूर्ण स्क्रीन की अनुमति नहीं दी। इमर्सिव डिस्प्ले सक्रिय है; बाहर आने के लिए स्क्रीन पर टैप करें।", "error");
+          return false;
+        });
+      }
+
+      function showCurrentLineMessage(message, kind = "info") {
+        elements.currentLine.textContent = message;
+        elements.currentLine.dataset.kind = kind;
+        delete elements.currentLine.dataset.lineIndex;
+      }
+
+      function cancelActiveSession() {
+        const session = activeSession;
+        activeSession = null;
+        if (session && typeof session.stop === "function") {
+          try {
+            const result = session.stop();
+            if (result && typeof result.catch === "function") result.catch(() => {});
+          } catch (_) { /* Cancellation must not block leaving fullscreen. */ }
         }
       }
 
       function finishSession() {
         activeSession = null;
         stopVideo();
+        elements.currentLine.textContent = "";
+        delete elements.currentLine.dataset.kind;
         exitImmersive();
         setStatus(translations[selectedLanguage].complete, "success");
       }
 
       function failSession(error) {
         activeSession = null;
-        stopVideo();
-        exitImmersive();
         const detail = error && typeof error.message === "string" ? ` (${error.message})` : "";
-        setStatus(translations[selectedLanguage].engineError + detail, "error");
+        const message = translations[selectedLanguage].engineError + detail;
+        showCurrentLineMessage(message, "error");
+        setStatus(message, "error");
+        // Keep the immersive display visible so the failure can be read.
       }
 
       function onCurrentLine(payload) {
         if (!activeSession || !payload || typeof payload.lineText !== "string") return;
-        // Display exactly the source line emitted by the singing engine; do not normalize or rewrite it.
+        // The exact source line is rendered without normalization or rewriting.
         elements.currentLine.textContent = payload.lineText;
+        delete elements.currentLine.dataset.kind;
         if (Number.isInteger(payload.lineIndex)) {
           elements.currentLine.dataset.lineIndex = String(payload.lineIndex);
         }
       }
 
-      async function startSinging() {
+      function startSinging() {
+        // Native fullscreen must be requested synchronously in this trusted click handler.
+        const fullscreenRequest = enterImmersiveFromGesture();
         const originalText = elements.sourceText.value;
+
         if (!originalText.trim()) {
+          const message = translations[selectedLanguage].errorText + " स्क्रीन पर टैप करके वापस आएँ और पाठ लिखें।";
+          showCurrentLineMessage(message, "error");
           setStatus(translations[selectedLanguage].errorText, "error");
-          elements.sourceText.focus();
           return;
         }
+
         const engine = window.TextToSingingEngine;
         if (!engine || typeof engine.sing !== "function") {
+          const message = "स्थानीय Text-to-Singing इंजन लोड नहीं हुआ। पूर्ण स्क्रीन सक्रिय है; इंजन मॉड्यूल की जाँच आवश्यक है।";
+          showCurrentLineMessage(message, "error");
           setStatus(translations[selectedLanguage].noEngine, "error");
           return;
         }
-        if (activeSession && typeof activeSession.stop === "function") {
-          try { await activeSession.stop(); } catch (_) { /* continue with new session */ }
+
+        if (activeSession) cancelActiveSession();
+
+        if (typeof engine.getStatus === "function") {
+          let engineStatus = null;
+          try { engineStatus = engine.getStatus(); } catch (_) { engineStatus = null; }
+          if (engineStatus && engineStatus.ready !== true) {
+            const message = "स्थानीय मधुर महिला-स्वर गायन प्रदाता अभी पंजीकृत/तैयार नहीं है। Fullscreen सक्रिय है; वास्तविक गायन प्रदाता जोड़ना शेष है।";
+            showCurrentLineMessage(message, "error");
+            setStatus(message, "error");
+            return;
+          }
         }
-        activeSession = { stop: null };
+
         elements.currentLine.textContent = "";
+        delete elements.currentLine.dataset.kind;
         if (mediaElement instanceof HTMLVideoElement) {
           mediaElement.loop = true;
           const playAttempt = mediaElement.play();
           if (playAttempt && typeof playAttempt.catch === "function") playAttempt.catch(() => {});
         }
-        await enterImmersive();
+
         setStatus(translations[selectedLanguage].ready);
+        const session = { stop: null };
+        activeSession = session;
+
         try {
-          const result = await engine.sing({
+          const singingTask = engine.sing({
             text: originalText,
             language: selectedLanguage,
             onLineStart: onCurrentLine,
             onComplete: finishSession,
             onError: failSession
           });
-          if (activeSession && result && typeof result.stop === "function") activeSession.stop = result.stop.bind(result);
-          if (result && result.completed === true) finishSession();
+          if (singingTask && typeof singingTask.stop === "function") {
+            session.stop = singingTask.stop.bind(singingTask);
+          }
+
+          Promise.resolve(singingTask).then((result) => {
+            if (activeSession !== session) return;
+            if (result && result.completed === true) finishSession();
+            else if (result && result.cancelled === true) {
+              activeSession = null;
+              stopVideo();
+              exitImmersive();
+            }
+          }).catch((error) => {
+            if (activeSession === session) failSession(error);
+          });
         } catch (error) {
           failSession(error);
         }
+
+        void fullscreenRequest;
       }
 
       elements.langSanskrit.addEventListener("click", () => selectLanguage("sa"));
@@ -409,11 +507,27 @@
         setStatus("मीडिया सफलतापूर्वक चुना गया।", "success");
       });
       elements.fullScreenSing.addEventListener("click", startSinging);
-      document.addEventListener("fullscreenchange", () => {
-        if (!document.fullscreenElement && isImmersive && !activeSession) exitImmersive();
-      });
+      function handleFullscreenChange() {
+        if (!hasNativeFullscreen() && isImmersive) {
+          cancelActiveSession();
+          stopVideo();
+          exitImmersive(false);
+        }
+      }
+      document.addEventListener("fullscreenchange", handleFullscreenChange);
+      document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
       document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && isImmersive && !activeSession) exitImmersive();
+        if (event.key === "Escape" && isImmersive) {
+          cancelActiveSession();
+          stopVideo();
+          exitImmersive();
+        }
+      });
+      elements.mediaStage.addEventListener("click", () => {
+        if (!isImmersive) return;
+        cancelActiveSession();
+        stopVideo();
+        exitImmersive();
       });
       window.addEventListener("beforeunload", () => {
         if (activeSession && typeof activeSession.stop === "function") activeSession.stop();
