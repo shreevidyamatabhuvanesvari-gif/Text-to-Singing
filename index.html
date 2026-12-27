@@ -103,6 +103,16 @@
       text-align: center; text-wrap: pretty; overflow-wrap: anywhere; text-shadow: 0 2px 10px #000;
     }
     .current-line:empty { display: none; }
+    .current-line { white-space: pre-wrap; }
+    .fullscreen-notice {
+      position: absolute; z-index: 3; left: 6%; bottom: 5%; width: 88%;
+      padding: 12px 14px; border: 1px solid rgba(255,255,255,.28); border-radius: 14px;
+      color: #fff8e8; background: rgba(17, 12, 27, .84); backdrop-filter: blur(9px);
+      font-size: clamp(.82rem, 3vw, 1rem); line-height: 1.55; text-align: center;
+      overflow-wrap: anywhere; box-shadow: 0 8px 28px rgba(0,0,0,.24);
+    }
+    .fullscreen-notice[data-kind="error"] { border-color: rgba(255,180,180,.7); color: #ffe0e0; }
+    .fullscreen-notice[hidden] { display: none !important; }
     .current-line[data-kind="error"] { border-color: rgba(255, 180, 180, .65); color: #ffe2e2; }
     .current-line[data-kind="info"] { border-color: rgba(243, 217, 164, .65); }
     .sing-button { width: 100%; min-height: 52px; border: 0; color: #291b31; background: linear-gradient(100deg, var(--gold), var(--accent)); font-size: 1rem; }
@@ -185,6 +195,7 @@
             <p>गैलरी से फोटो या वीडियो चुनें</p>
           </div>
           <div class="current-line" id="currentLine" lang="sa" aria-live="polite" aria-atomic="true"></div>
+          <div class="fullscreen-notice" id="fullscreenNotice" role="status" aria-live="polite" hidden></div>
         </div>
         <button type="button" class="sing-button" id="fullScreenSing">⛶ फुल स्क्रीन + गायन</button>
         <p class="status" id="statusMessage" role="status" aria-live="polite">गायन इंजन जुड़ने पर यहाँ से गायन शुरू होगा।</p>
@@ -206,6 +217,7 @@
         currentLine: byId("currentLine"),
         fullScreenSing: byId("fullScreenSing"),
         statusMessage: byId("statusMessage"),
+        fullscreenNotice: byId("fullscreenNotice"),
         fileName: byId("fileName"),
         langSanskrit: byId("langSanskrit"),
         langHindi: byId("langHindi"),
@@ -386,10 +398,17 @@
         });
       }
 
+      // Status and errors are rendered separately so they never replace the user's mantra.
       function showCurrentLineMessage(message, kind = "info") {
-        elements.currentLine.textContent = message;
-        elements.currentLine.dataset.kind = kind;
-        delete elements.currentLine.dataset.lineIndex;
+        elements.fullscreenNotice.textContent = message;
+        elements.fullscreenNotice.dataset.kind = kind;
+        elements.fullscreenNotice.hidden = false;
+      }
+
+      function clearFullscreenNotice() {
+        elements.fullscreenNotice.textContent = "";
+        elements.fullscreenNotice.hidden = true;
+        delete elements.fullscreenNotice.dataset.kind;
       }
 
       function cancelActiveSession() {
@@ -406,9 +425,9 @@
       function finishSession() {
         activeSession = null;
         stopVideo();
-        elements.currentLine.textContent = "";
-        delete elements.currentLine.dataset.kind;
+        clearFullscreenNotice();
         exitImmersive();
+        renderTextPreview();
         setStatus(translations[selectedLanguage].complete, "success");
       }
 
@@ -425,6 +444,7 @@
         if (!activeSession || !payload || typeof payload.lineText !== "string") return;
         // The exact source line is rendered without normalization or rewriting.
         elements.currentLine.textContent = payload.lineText;
+        clearFullscreenNotice();
         delete elements.currentLine.dataset.kind;
         if (Number.isInteger(payload.lineIndex)) {
           elements.currentLine.dataset.lineIndex = String(payload.lineIndex);
@@ -464,8 +484,9 @@
           }
         }
 
-        elements.currentLine.textContent = "";
-        delete elements.currentLine.dataset.kind;
+        // Keep the typed mantra on screen until the provider confirms the first singing line.
+        // onCurrentLine() will replace it with only the active line when real audio begins.
+        clearFullscreenNotice();
         if (mediaElement instanceof HTMLVideoElement) {
           mediaElement.loop = true;
           const playAttempt = mediaElement.play();
@@ -526,6 +547,7 @@
           cancelActiveSession();
           stopVideo();
           exitImmersive(false);
+          renderTextPreview();
         }
       }
       document.addEventListener("fullscreenchange", handleFullscreenChange);
@@ -535,6 +557,7 @@
           cancelActiveSession();
           stopVideo();
           exitImmersive();
+          renderTextPreview();
         }
       });
       elements.mediaStage.addEventListener("click", () => {
@@ -542,6 +565,7 @@
         cancelActiveSession();
         stopVideo();
         exitImmersive();
+        renderTextPreview();
       });
       window.addEventListener("beforeunload", () => {
         if (activeSession && typeof activeSession.stop === "function") activeSession.stop();
