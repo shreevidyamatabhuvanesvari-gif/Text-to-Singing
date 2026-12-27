@@ -1,11 +1,11 @@
-import { createFemaleVocalTractEngine, getFemaleVocalTractAreaProfile } from "./female-vocal-tract-engine.js";
-import { createFemaleVoiceCharacterEngine } from "./female-voice-character-engine.js";
+import { createFemaleVocalTractEngine, getFemaleVocalTractAreaProfile } from "./female-vocal-tract-engine.js?v=20261228-02";
+import { createFemaleVoiceCharacterEngine } from "./female-voice-character-engine.js?v=20261228-02";
 import {
   analyzeFemaleVoiceProfile,
   normalizeFemaleVoiceProfile,
   FEMALE_VOICE_PROFILE_ANALYZER_VERSION,
   selfTest as femaleVoiceProfileAnalyzerSelfTest
-} from "./female-voice-profile-analyzer.js";
+} from "./female-voice-profile-analyzer.js?v=20261228-02";
 
 /* Swar-Sadhika — Native PCM Speech-to-Singing Engine (Part 2)
  * Version 0.9.0: verified local NativeAudioBridge WAV/PCM ingest, bounded pitch/time
