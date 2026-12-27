@@ -225,13 +225,21 @@
         textHelper: byId("textHelper"),
         engineNote: byId("engineNote")
       };
-      // Before singing, mirror the complete textbox content in the media preview.
-      // During singing, onCurrentLine replaces this preview with only the active source line.
+      // Split only at the user's existing line breaks. Never rewrite the source text.
+      // This is universal: it does not know or special-case any stotra, mantra or language.
+      function getSourceLines(source) {
+        if (typeof source !== "string" || source.length === 0) return [];
+        return source.split(/\r\n|\n|\r/).filter((line) => line.trim().length > 0);
+      }
+
       function renderTextPreview() {
         if (activeSession || isImmersive) return;
         const source = elements.sourceText.value;
-        elements.currentLine.textContent = source;
+        const lines = getSourceLines(source);
+        // Preview one source line only. Real singing advances via onCurrentLine().
+        elements.currentLine.textContent = lines.length > 0 ? lines[0] : "";
         elements.currentLine.lang = selectedLanguage;
+        elements.currentLine.dataset.mode = "preview";
         delete elements.currentLine.dataset.kind;
         delete elements.currentLine.dataset.lineIndex;
       }
