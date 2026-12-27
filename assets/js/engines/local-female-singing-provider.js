@@ -1,4 +1,4 @@
-import { createVocalSingingEngine, selfTest as vocalSingingSelfTest } from "./vocal-singing-engine.js";
+import { createVocalSingingEngine, selfTest as vocalSingingSelfTest } from "./vocal-singing-engine.js?v=20261228-02";
 
 /*
  * Local female melodic provider for the Text-to-Singing orchestration engine.
