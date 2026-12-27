@@ -327,6 +327,9 @@
         elements.mediaStage.insertBefore(node, elements.currentLine);
         mediaElement = node;
         elements.fileName.textContent = file.name;
+        // Keep the text already entered in the editor visible after choosing a gallery image/video.
+        // renderTextPreview() is intentionally a no-op while singing or in immersive mode.
+        renderTextPreview();
       }
 
       function hasNativeFullscreen() {
