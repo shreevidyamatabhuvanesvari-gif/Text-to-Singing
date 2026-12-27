@@ -143,10 +143,10 @@ async function validateBridgeAndVoice() {
 
   const bridge = getNativeBridge();
   if (!bridge || typeof bridge.synthesize !== "function" ||
-      typeof bridge.fetchPcm !== "function") {
+      typeof bridge.fetchPcm !== "function" || typeof bridge.cancel !== "function") {
     throw makeProviderError(
       "NATIVE_PCM_BRIDGE_REQUIRED",
-      "वास्तविक Android NativeAudioBridge synthesize() और fetchPcm() उपलब्ध नहीं हैं।"
+      "वास्तविक Android NativeAudioBridge के synthesize(), fetchPcm() और cancel() API आवश्यक हैं।"
     );
   }
 
@@ -215,11 +215,17 @@ const provider = Object.freeze({
       if (result && result.status === "cancelled") {
         return Object.freeze({ completed: false, cancelled: true, lineIndex: request.lineIndex });
       }
-      // Engine 0.9.0 resolves status:"ended" only after AudioBufferSourceNode.onended.
-      if (!result || !(result.completed === true || result.status === "ended")) {
+      // Accept only native PCM playback completion, never the legacy oscillator path.
+      if (!result || result.status !== "ended" ||
+          result.synthesisCore !== "native-pcm-speech-to-singing" ||
+          result.sourceMode !== "native-android-pcm" ||
+          result.sourceTextPreserved !== true ||
+          result.voiceName !== validation.voice.name ||
+          result.voiceGender !== "female" ||
+          result.voiceOffline !== true) {
         throw makeProviderError(
-          "PCM_AUDIO_NOT_COMPLETED",
-          "PCM Audio playback ने पंक्ति के पूरा होने की पुष्टि नहीं की।"
+          "PCM_AUDIO_NOT_VERIFIED",
+          "Native PCM playback, मूल पाठ संरक्षण और चयनित Offline Female Voice की पूर्ण पुष्टि नहीं हुई।"
         );
       }
 
@@ -330,7 +336,8 @@ function getStatus() {
     bridgeAvailable: Boolean(bridge),
     bridgeContractReady: Boolean(bridge &&
       typeof bridge.synthesize === "function" &&
-      typeof bridge.fetchPcm === "function"),
+      typeof bridge.fetchPcm === "function" &&
+      typeof bridge.cancel === "function"),
     selectedVoice: selectedVoice ? Object.freeze({
       name: selectedVoice.name,
       gender: selectedVoice.gender,
@@ -365,6 +372,12 @@ window.TextToSingingLocalProvider = Object.freeze({
   getStatus,
   dispose
 });
+
+// A native host may announce late bridge injection; refresh only on this explicit lifecycle event.
+function onNativeBridgeReady() {
+  void refresh();
+}
+window.addEventListener("swar-sadhika:native-audio-bridge-ready", onNativeBridgeReady);
 
 // Do not register an unverified/robotic fallback provider on a browser-only page.
 void refresh();
