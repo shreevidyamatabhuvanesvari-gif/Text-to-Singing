@@ -460,9 +460,22 @@
       }
 
       function getProviderReadinessMessage(engineStatus, providerStatus) {
+        const moduleState = window.TextToSingingProviderModuleState || null;
         if (!window.TextToSingingLocalProvider ||
             typeof window.TextToSingingLocalProvider.getStatus !== "function") {
-          return "स्थानीय गायन Provider मॉड्यूल लोड नहीं हुआ। पेज को रीफ़्रेश करके मॉड्यूल की स्थिति जाँचें। गायन शुरू नहीं किया गया।";
+          if (moduleState && moduleState.phase === "loading") {
+            return "स्थानीय गायन Provider module अभी load हो रहा है। कुछ क्षण बाद पुनः प्रयास करें। Fullscreen शुरू नहीं किया गया।";
+          }
+          if (moduleState && moduleState.phase === "error") {
+            const detail = [moduleState.errorName, moduleState.errorMessage].filter(Boolean).join(": ") || "अज्ञात module import त्रुटि";
+            return "स्थानीय गायन Provider module import असफल: " + detail + "। आवश्यक JavaScript files और उनके import paths जाँचें। Fullscreen तथा गायन शुरू नहीं किए गए।";
+          }
+          return "स्थानीय गायन Provider module उपलब्ध नहीं है और उसके load की पुष्टि भी नहीं हुई। Module loader status जाँचें; Fullscreen तथा गायन शुरू नहीं किए गए।";
+        }
+        if (moduleState && moduleState.phase === "error") {
+          return "Provider module ने load के बाद त्रुटि दर्ज की: " +
+            ([moduleState.errorName, moduleState.errorMessage].filter(Boolean).join(": ") || "अज्ञात त्रुटि") +
+            "। Fullscreen तथा गायन शुरू नहीं किए गए।";
         }
 
         const reason = providerStatus && providerStatus.reason;
@@ -632,6 +645,50 @@
       renderTextPreview();
     })();
   </script>
-  <script type="module" src="./assets/js/engines/local-female-singing-provider.js"></script>
+  <script>
+    // Dynamic import captures syntax, dependency and module-evaluation failures.
+    // A versioned URL bypasses stale browser/CDN module cache after engine fixes.
+    (() => {
+      const state = window.TextToSingingProviderModuleState = {
+        phase: "loading",
+        errorName: null,
+        errorMessage: null,
+        errorStack: null,
+        loadedAt: null
+      };
+
+      function markModuleFailure(error) {
+        state.phase = "error";
+        state.errorName = error && error.name ? String(error.name) : "ModuleLoadError";
+        state.errorMessage = error && error.message ? String(error.message) : String(error || "Unknown module error");
+        state.errorStack = error && error.stack ? String(error.stack) : null;
+        window.dispatchEvent(new Event("swar-sadhika:provider-module-load-error"));
+      }
+
+      function markModuleLoaded() {
+        if (!window.TextToSingingLocalProvider ||
+            typeof window.TextToSingingLocalProvider.getStatus !== "function") {
+          throw new Error("Provider module execute हुआ, लेकिन TextToSingingLocalProvider API export नहीं हुआ।");
+        }
+        state.phase = "loaded";
+        state.loadedAt = new Date().toISOString();
+        window.dispatchEvent(new Event("swar-sadhika:provider-module-loaded"));
+      }
+
+      window.TextToSingingProviderModuleDiagnostics = Object.freeze({
+        getStatus: () => Object.freeze({
+          phase: state.phase,
+          errorName: state.errorName,
+          errorMessage: state.errorMessage,
+          errorStack: state.errorStack,
+          loadedAt: state.loadedAt
+        })
+      });
+
+      import("./assets/js/engines/local-female-singing-provider.js?v=20261228-02")
+        .then(markModuleLoaded)
+        .catch(markModuleFailure);
+    })();
+  </script>
 </body>
 </html>
