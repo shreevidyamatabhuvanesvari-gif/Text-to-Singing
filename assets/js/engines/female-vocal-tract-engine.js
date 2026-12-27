@@ -5,8 +5,8 @@
  * This is physical acoustic synthesis, not a guarantee of indistinguishable human singing.
  */
 
-const FEMALE_VOCAL_TRACT_ENGINE_VERSION = "0.1.0";
-const FEMALE_VOCAL_TRACT_ENGINE_ID = "SWR-FEMALE-VOCAL-TRACT-WAVEGUIDE-P2-01";
+export const FEMALE_VOCAL_TRACT_ENGINE_VERSION = "0.1.0";
+export const FEMALE_VOCAL_TRACT_ENGINE_ID = "SWR-FEMALE-VOCAL-TRACT-WAVEGUIDE-P2-01";
 
 const SECTION_COUNT = 20;
 const PROCESSOR_NAME = "swar-sadhika-female-vocal-tract-waveguide";
@@ -31,12 +31,12 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-function getFemaleVocalTractAreaProfile(vowel = "a") {
+export function getFemaleVocalTractAreaProfile(vowel = "a") {
   const key = Object.prototype.hasOwnProperty.call(VOWEL_AREA_PROFILES, vowel) ? vowel : "a";
   return new Float32Array(VOWEL_AREA_PROFILES[key]);
 }
 
-function createVocalTractReflectionCoefficients(areaProfile) {
+export function createVocalTractReflectionCoefficients(areaProfile) {
   const areas = Array.from(areaProfile || []);
   if (areas.length !== SECTION_COUNT || areas.some(area => !Number.isFinite(area) || area <= 0)) {
     throw new TypeError("Vocal tract area profile में 20 सकारात्मक और finite खंड आवश्यक हैं।");
@@ -161,7 +161,7 @@ async function ensureWorkletModule(context, host) {
   return pending;
 }
 
-async function createFemaleVocalTractEngine(options = {}) {
+export async function createFemaleVocalTractEngine(options = {}) {
   const context = options.context;
   const host = options.target || (typeof globalThis !== "undefined" ? globalThis : {});
   if (!context || typeof context.createGain !== "function") {
@@ -234,7 +234,7 @@ async function createFemaleVocalTractEngine(options = {}) {
   });
 }
 
-function selfTest() {
+export function selfTest() {
   const checks = [];
   const add = (name, passed) => checks.push(Object.freeze({ name, passed: Boolean(passed) }));
   const vowels = Object.keys(VOWEL_AREA_PROFILES);
