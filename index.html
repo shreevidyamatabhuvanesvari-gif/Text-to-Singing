@@ -213,6 +213,16 @@
         textHelper: byId("textHelper"),
         engineNote: byId("engineNote")
       };
+      // Before singing, mirror the complete textbox content in the media preview.
+      // During singing, onCurrentLine replaces this preview with only the active source line.
+      function renderTextPreview() {
+        if (activeSession || isImmersive) return;
+        const source = elements.sourceText.value;
+        elements.currentLine.textContent = source;
+        elements.currentLine.lang = selectedLanguage;
+        delete elements.currentLine.dataset.kind;
+        delete elements.currentLine.dataset.lineIndex;
+      }
       let selectedLanguage = "sa";
       let mediaObjectUrl = null;
       let mediaElement = null;
@@ -506,6 +516,7 @@
         renderSelectedMedia(file);
         setStatus("मीडिया सफलतापूर्वक चुना गया।", "success");
       });
+      elements.sourceText.addEventListener("input", renderTextPreview);
       elements.fullScreenSing.addEventListener("click", startSinging);
       function handleFullscreenChange() {
         if (!hasNativeFullscreen() && isImmersive) {
@@ -544,6 +555,7 @@
         exitImmersive
       });
       selectLanguage("sa");
+      renderTextPreview();
     })();
   </script>
 </body>
