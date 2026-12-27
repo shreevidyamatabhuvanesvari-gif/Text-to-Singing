@@ -7,11 +7,12 @@ import {
   selfTest as femaleVoiceProfileAnalyzerSelfTest
 } from "./female-voice-profile-analyzer.js";
 
-/* Swar-Sadhika — Human Vocal Source-Filter Singing Engine (Part 2)
- * Version 0.8.0: LF source-filter, vocal-tract waveguide and model-free female
- * voice-character post-processing with delay-line pitch shift and spectral shaping.
- * Entirely local Web Audio DSP. No neural model, remote API, server, fetch, or model download.
- * The source is an LF-based physical approximation, not a recording or a guarantee of human indistinguishability.
+/* Swar-Sadhika — Native PCM Speech-to-Singing Engine (Part 2)
+ * Version 0.9.0: verified local NativeAudioBridge WAV/PCM ingest, bounded pitch/time
+ * DSP and Web Audio PCM playback. The native PCM remains the human-voice source;
+ * spectral-envelope compensation is only an approximation, not a voice model.
+ * Legacy LF oscillator synthesis is retained only behind explicit debug opt-in.
+ * No neural model, remote AI API, cloud inference or mandatory network service.
  */
 
 export const VOCAL_SINGING_ENGINE_VERSION = "0.9.0";
@@ -941,7 +942,7 @@ function applyCeiling(samples, ceiling) {
 }
 
 /** Process an already validated Float32 PCM signal. */
-export async function processPcm(samples, sampleRate, options = {}, signal, win = globalThis) {
+async function processPcm(samples, sampleRate, options = {}, signal, win = globalThis) {
   if (!(samples instanceof Float32Array) || samples.length < 1 || samples.length > MAX_PROCESSING_SAMPLES) {
     fail("PCM_INPUT_INVALID", "Input Float32 PCM खाली है या आकार सीमा से बाहर है।");
   }
