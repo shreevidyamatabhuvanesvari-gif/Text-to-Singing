@@ -206,7 +206,7 @@
       return Promise.reject(makeError("UNSUPPORTED_LANGUAGE", "Language must be Sanskrit (sa) or Hindi (hi)."));
     }
     if (onLineStart !== undefined && !isFunction(onLineStart)) {
-      return Promise.reject(makeEError("INVALID_CALLBACK", "onLineStart must be a function."));
+      return Promise.reject(makeError("INVALID_CALLBACK", "onLineStart must be a function."));
     }
     if (onComplete !== undefined && !isFunction(onComplete)) {
       return Promise.reject(makeError("INVALID_CALLBACK", "onComplete must be a function."));
@@ -338,4 +338,4 @@
   };
 
   root.TextToSingingEngine = Object.freeze(api);
-})(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this)));
+})(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this));
