@@ -459,41 +459,80 @@
         }
       }
 
-      function startSinging() {
-        // Native fullscreen must be requested synchronously in this trusted click handler.
-        const fullscreenRequest = enterImmersiveFromGesture();
-        const originalText = elements.sourceText.value;
+      function getProviderReadinessMessage(engineStatus, providerStatus) {
+        if (!window.TextToSingingLocalProvider ||
+            typeof window.TextToSingingLocalProvider.getStatus !== "function") {
+          return "स्थानीय गायन Provider मॉड्यूल लोड नहीं हुआ। पेज को रीफ़्रेश करके मॉड्यूल की स्थिति जाँचें। गायन शुरू नहीं किया गया।";
+        }
 
+        const reason = providerStatus && providerStatus.reason;
+        if (reason === "NATIVE_PCM_BRIDGE_REQUIRED") {
+          return "Android NativeAudioBridge उपलब्ध नहीं है। यह GitHub Pages/Chrome पेज Android की स्थानीय आवाज़ से PCM ऑडियो स्वयं प्राप्त नहीं कर सकता। वास्तविक गायन के लिए Native Android host bridge आवश्यक है। गायन शुरू नहीं किया गया।";
+        }
+        if (reason === "FEMALE_OFFLINE_VOICE_REQUIRED" ||
+            reason === "VOICE_SELECTION_UNAVAILABLE") {
+          return "सत्यापित Offline Female Voice उपलब्ध या चयनित नहीं है। कृपया Native Android host में महिला Offline Voice उपलब्ध कराएँ। गायन शुरू नहीं किया गया।";
+        }
+        if (reason === "VOICE_LANGUAGE_UNVERIFIED") {
+          return "चयनित Offline Female Voice में संस्कृत और हिंदी—दोनों भाषाओं का समर्थन सत्यापित नहीं हुआ। गायन शुरू नहीं किया गया।";
+        }
+        if (reason === "ENGINE_VERSION_MISMATCH") {
+          return "गायन इंजन का संस्करण Provider की निर्भरता से मेल नहीं खाता। Engine और Provider के संस्करण जाँचें।";
+        }
+        if (providerStatus && providerStatus.message) {
+          return providerStatus.message + " गायन शुरू नहीं किया गया।";
+        }
+        if (!providerStatus || providerStatus.ready !== true) {
+          return "स्थानीय PCM गायन Provider अभी सत्यापित और पंजीकृत नहीं है। Native bridge तथा Offline Female Voice की स्थिति जाँचें।";
+        }
+        if (!engineStatus || engineStatus.ready !== true) {
+          return "Text-to-Singing Orchestrator में Provider पंजीकरण की पुष्टि नहीं हुई। गायन शुरू नहीं किया गया।";
+        }
+        return "";
+      }
+
+      function startSinging() {
+        // Validate text and both lifecycle layers before hiding controls or requesting fullscreen.
+        const originalText = elements.sourceText.value;
         if (!originalText.trim()) {
-          const message = translations[selectedLanguage].errorText + " स्क्रीन पर टैप करके वापस आएँ और पाठ लिखें।";
-          showCurrentLineMessage(message, "error");
           setStatus(translations[selectedLanguage].errorText, "error");
+          clearFullscreenNotice();
           return;
         }
 
         const engine = window.TextToSingingEngine;
-        if (!engine || typeof engine.sing !== "function") {
-          const message = "स्थानीय Text-to-Singing इंजन लोड नहीं हुआ। पूर्ण स्क्रीन सक्रिय है; इंजन मॉड्यूल की जाँच आवश्यक है।";
-          showCurrentLineMessage(message, "error");
-          setStatus(translations[selectedLanguage].noEngine, "error");
+        if (!engine || typeof engine.sing !== "function" ||
+            typeof engine.getStatus !== "function") {
+          const message = "स्थानीय Text-to-Singing Orchestrator लोड नहीं हुआ। गायन शुरू नहीं किया गया।";
+          setStatus(message, "error");
+          clearFullscreenNotice();
+          return;
+        }
+
+        let engineStatus = null;
+        let providerStatus = null;
+        try { engineStatus = engine.getStatus(); } catch (_) { engineStatus = null; }
+        try {
+          const localProvider = window.TextToSingingLocalProvider;
+          if (localProvider && typeof localProvider.getStatus === "function") {
+            providerStatus = localProvider.getStatus();
+          }
+        } catch (_) { providerStatus = null; }
+
+        const readinessMessage = getProviderReadinessMessage(engineStatus, providerStatus);
+        if (readinessMessage) {
+          // Keep the editor and buttons visible; a failed preflight is not an immersive session.
+          clearFullscreenNotice();
+          setStatus(readinessMessage, "error");
           return;
         }
 
         if (activeSession) cancelActiveSession();
 
-        if (typeof engine.getStatus === "function") {
-          let engineStatus = null;
-          try { engineStatus = engine.getStatus(); } catch (_) { engineStatus = null; }
-          if (engineStatus && engineStatus.ready !== true) {
-            const message = "स्थानीय मधुर महिला-स्वर गायन प्रदाता अभी पंजीकृत/तैयार नहीं है। Fullscreen सक्रिय है; वास्तविक गायन प्रदाता जोड़ना शेष है।";
-            showCurrentLineMessage(message, "error");
-            setStatus(message, "error");
-            return;
-          }
-        }
+        // Fullscreen is still invoked synchronously from this trusted click handler.
+        const fullscreenRequest = enterImmersiveFromGesture();
 
-        // Keep the typed mantra on screen until the provider confirms the first singing line.
-        // onCurrentLine() will replace it with only the active line when real audio begins.
+        // Keep the typed text until the provider confirms the first sung line.
         clearFullscreenNotice();
         if (mediaElement instanceof HTMLVideoElement) {
           mediaElement.loop = true;
