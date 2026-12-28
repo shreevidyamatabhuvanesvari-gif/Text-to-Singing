@@ -556,67 +556,86 @@ ES modules और dynamic imports की विश्वसनीय जाँ�
 
 जब कोई gate पूरा नहीं है, release या feature को experimental कहना चाहिए। Monitoring, uptime और incident response की सुविधा तभी घोषित करें जब वह वास्तव में स्थापित हो।
 
-## 16. विकास का चरणबद्ध roadmap
+## 16. वास्तविक ऐप पूर्णता कार्यक्रम और प्रमाण-आधारित gates
 
-### चरण 1 — Core reliability
+इस roadmap का उद्देश्य घोषित release scope को वास्तविक, एकीकृत, परीक्षणित और समर्थित ऐप में बदलना है। हर चरण के लिए code, test और reproducible evidence आवश्यक है। किसी feature का इस सूची में होना उसके लागू होने का प्रमाण नहीं है।
 
-- P1 completion-contract mismatch ठीक करना।
-- एक documented engine/provider/orchestrator contract लागू करना।
-- वास्तविक AudioContext readiness तथा provider status सत्यापित करना।
-- Single-line और multi-line browser tests।
-- Cancellation, timeout और fallback regression tests।
+### 16.1 100% पूर्णता की परिभाषा
 
-**Acceptance:** समर्थित browser में input से actual audio completion तक पूरा workflow सफल और repeatable हो।
+"100% पूर्ण" का अर्थ है: उस release के लिए घोषित और versioned product scope की हर core capability implemented, integrated, tested और घोषित browser/device पर समर्थित हो। इसका अर्थ हर भाषा, हर राग, हर गायिका या हर भविष्य की सुविधा का सार्वभौमिक समर्थन नहीं है।
 
-### चरण 2 — Language-specific pronunciation
+Release को पूर्ण तभी कहें जब समर्थित भाषाएँ, scripts, singing styles, workflows और browser/device matrix प्रकाशित हों; सभी core workflows end-to-end सफल हों; कोई release-blocking defect खुला न हो; सभी लागू gates VERIFIED हों; हर परिणाम release commit से जुड़ा reproducible evidence रखता हो; और README की स्थिति वास्तविक implementation से मेल खाती हो।
 
-- Sanskrit और Hindi के पृथक linguistic modules।
-- syllabification, vowel length, aspiration, conjuncts, schwa, sandhi और prosody।
-- source-grounded pronunciation rules और exception handling।
-- वास्तविक शब्द/वाक्य regression corpus।
+### 16.2 चरण 0 — Audio completion contract (P0 blocker)
 
-**Acceptance:** घोषित भाषा के representative corpus पर repeatable tests और विशेषज्ञ pronunciation review।
+वर्तमान code audit में engine के AudioWorklet और oscillator fallback natural completion paths { status: "ended" } resolve करते हैं, जबकि local provider result.completed === true माँगता है; orchestrator भी providerResult.completed === true माँगता है। इसलिए वास्तविक audio समाप्त होने पर भी provider line को reject कर सकता है और session असफल दिख सकता है।
 
-### चरण 3 — Musical intelligence
+**काम:** engine, provider और orchestrator के लिए एक versioned result schema लागू करें; natural completion, cancellation और failure के अलग terminal states रखें; AudioWorklet और oscillator fallback दोनों में समान contract लागू करें; duplicate completion, stale session, cancellation race, timeout और interrupted AudioContext सुरक्षित संभालें; provider केवल वास्तविक audio completion पर line complete करे; orchestrator सभी lines पूर्ण होने के बाद ही session complete करे।
 
-- swara और shruti model।
-- raga-specific chalan, pakad, nyas और melodic phrase planning।
-- taal, laya और chhanda handling।
-- composition और style-specific ornamentation।
+**स्वीकृति परीक्षण:** success, failure, cancellation, duplicate completion, invalid result, fallback और multi-line integration के automated tests; साथ में हर घोषित browser पर audible playback और natural completion का प्रमाण।
 
-**Acceptance:** केवल raga-label/preset नहीं; विशेषज्ञों द्वारा सत्यापित संगीतात्मक output।
+<badge color="danger">BLOCKED — वर्तमान audit में mismatch मौजूद</badge>
 
-### चरण 4 — Vocal physiology और expressive synthesis
+### 16.3 चरण 1 — Sanskrit और Hindi pronunciation engines अलग करना
 
-- glottal source और breath/phonation dynamics।
-- vocal tract articulation और time-varying resonance।
-- register transition, vibrato और phrase expression।
-- acoustic/physiological reference के आधार पर model evaluation।
+एक shared Devanagari tokenizer दोनों भाषाओं का पूर्ण pronunciation engine नहीं है।
 
-**Acceptance:** numerical stability के साथ blind/structured listening evaluation में मापा हुआ सुधार।
+**Sanskrit:** घोषित classical pronunciation standard, स्वर/मात्रा, ह्रस्व-दीर्घ, व्यंजन समूह, विराम, अनुस्वार, चंद्रबिंदु, विसर्ग, संधि और अपवाद। Vedic accent/recitation शामिल है या नहीं, स्पष्ट करें।
 
-### चरण 5 — Voice profile और personalization
+**Hindi:** घोषित register/dialect, schwa deletion/retention, conjuncts, nukta/loan sounds, nasalization, aspiration, borrowed words, word boundaries और context-dependent exceptions।
 
-- user-consented local recording/import workflow।
-- profile quality checks, preview और deletion।
-- identity/gender inference से बचाव।
-- user-controlled personalization और privacy safeguards।
+**काम:** shared interface के पीछे पृथक language adapters और rule sets; grapheme-to-phonetic-event mapping; authoritative references और exception register; representative word/sentence/edge-case corpora; unsupported या ambiguous input के स्पष्ट diagnostics।
 
-**Acceptance:** consent, rights, lifecycle और deletion behavior सत्यापित हों।
+**स्वीकृति:** प्रत्येक भाषा के लिए अलग unit/regression corpus, end-to-end audio tests और qualified language reviewer की स्वीकृति। UI में language option होना पूर्ण भाषा समर्थन का प्रमाण नहीं है।
 
-### चरण 6 — Product completeness और release
+### 16.4 चरण 2 — Prosody और वास्तविक music-planning engine
 
-- automated unit, contract, integration और browser tests।
-- प्रकाशित supported-browser/device matrix।
-- accessible और responsive user experience।
-- performance baselines, security review और deployed smoke testing।
-- release versioning, rollback और maintenance process।
+Linguistic prosody और musical composition अलग लेकिन जुड़े planning stages हों। Music planner validated syllable/phonetic plan consume करे।
 
-**Acceptance:** पूरा deployed user journey, release gates और support documentation प्रमाणित हों।
+आवश्यक capabilities, केवल चुने हुए supported style के दायरे में: syllable duration, phrase boundaries, stress/intonation और pause planning; tonic/reference pitch, swara mapping, shruti और pitch movement; raga grammar (aroha/avaroha, chalan, pakad, nyas, characteristic/prohibited movements और exceptions); tala cycle, matra, sam, subdivisions, laya और phrase alignment; लागू होने पर chhanda/meter; तथा meend, gamak, murki, khatka जैसे ornaments, जब implementation और validation हो।
+
+Fixed melody या scale को raga engine न कहें। Unsupported style पर स्पष्ट diagnostic दें, भ्रामक output नहीं।
+
+**स्वीकृति:** deterministic plan tests, rule-boundary tests, expert-reviewed reference phrases और प्रत्येक advertised style के integrated playback/listening tests।
+
+### 16.5 चरण 3 — Vocal synthesis और perceptual quality
+
+Source excitation, vocal-tract filtering, articulation, breath/phonation, register, resonance, vibrato और character DSP को स्पष्ट assumptions और interfaces वाले components में विकसित करें।
+
+**स्वीकृति प्रक्रिया:** हर supported language/style के लिए versioned test corpus; difficult phonemes, transitions, pauses और edge cases; loudness-matched, randomized और blind listening sessions; pronunciation/style के लिए qualified experts; intelligibility/naturalness/artifacts के लिए representative listeners; पहले से परिभाषित rating scales, sample size और acceptance thresholds; anonymized scores और evaluator qualifications; consented/licensed reference audio।
+
+बिना evaluation evidence के "natural", "human-like", "trained female voice" या universal quality का दावा न करें। Thresholds evaluation से पहले तय करें।
+
+### 16.6 चरण 4 — Browser और device validation
+
+Versioned support matrix बनाएँ। किसी browser/device को supported तभी घोषित करें जब उस पर वास्तविक end-to-end परीक्षण सफल हो। हर target पर load/import, AudioContext user gesture/resume/interruption, AudioWorklet/fallback, audible output, natural completion, one-line/multi-line order, cancellation, repeated activation, error recovery, disposal, long text, CPU/memory, clipping, keyboard, screen reader, responsive layout और zoom जाँचें। Browser/version, OS/device, sample rate, test case, परिणाम और limitations record करें।
+
+### 16.7 चरण 5 — Production reliability और release
+
+Critical workflow के automated unit, contract, integration और browser regression tests; failing checks पर merge/release रोकने वाला CI; dependency/license, security, privacy, consent और file-input review; accessibility/performance targets; staging smoke tests; deployed commit, asset paths, cache versions और actual audio playback की पुष्टि; release notes, supported scope, known issues, rollback steps; post-deploy smoke test और evidence अनिवार्य हों।
+
+Monitoring, uptime या incident response का दावा तभी करें जब ये operational capabilities मौजूद और परीक्षणित हों।
+
+### 16.8 Gate status — वर्तमान audit snapshot
+
+| Gate | आवश्यक प्रमाण | 28 Dec 2026 स्थिति |
+|---|---|---|
+| 0. Audio completion contract | contract, unit, integration, browser tests | **BLOCKED** |
+| 1. Sanskrit/Hindi engines | पृथक specs, corpora, expert review | **NOT STARTED** |
+| 2. Prosody/music planner | rule tests, expert review, integrated output | **NOT STARTED** |
+| 3. Vocal/perceptual quality | model validation, blind listening report | **NOT STARTED** |
+| 4. Browser/device matrix | per-environment end-to-end evidence | **NOT STARTED** |
+| 5. Production release | CI, security, accessibility, staging, rollback | **NOT STARTED** |
+
+ये status code snapshot के audit पर आधारित हैं। इन्हें तभी बदलें जब काम वास्तव में किया जाए और reproducible evidence उसी commit/version से जुड़ा हो। Source inspection या documentation update से gate VERIFIED नहीं होता।
+
+### 16.9 Roadmap exit rule
+
+हर चरण के लिए implementation PR, tests, review evidence और README status update आवश्यक हैं। चरण 0 पूरा हुए बिना आगे की features working core app का विकल्प नहीं हैं। चरण 0–5 के सभी लागू gates VERIFIED होने से पहले release को "100% complete" न कहें।
 
 ## 17. योगदान और code-change प्रक्रिया
 
-Code या architecture बदलने से पहले AGENTS.md पढ़ना आवश्यक है। इसमें 24 sections हैं। सामान्य engineering नियमों के साथ Section 23 में Text-to-Singing के स्वीकृत मूल गायन-डिज़ाइन सिद्धांत और product-specific non-negotiable invariants दिए गए हैं। इनमें भाषा/संगीत/स्वर-मॉडल की पृथक जिम्मेदारियाँ, वर्तमान UI media preview की सीमाएँ, future scope के लिए product-owner approval और प्रत्येक नई भाषा/शैली के लिए अलग validation शामिल हैं।
+Code या architecture बदलने से पहले AGENTS.md पढ़ना आवश्यक है। इसमें 25 sections हैं। सामान्य engineering नियमों के साथ Section 23 में Text-to-Singing के स्वीकृत मूल गायन-डिज़ाइन सिद्धांत और product-specific non-negotiable invariants दिए गए हैं। इनमें भाषा/संगीत/स्वर-मॉडल की पृथक जिम्मेदारियाँ, वर्तमान UI media preview की सीमाएँ, future scope के लिए product-owner approval और प्रत्येक नई भाषा/शैली के लिए अलग validation शामिल हैं।
 
 सामान्य प्रक्रिया:
 
