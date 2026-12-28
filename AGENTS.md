@@ -108,7 +108,7 @@ Use one explicit, documented success contract across engine, provider, and orche
 
 Always release audio nodes, timers, event handlers, and object URLs on completion, cancellation, failure, or page teardown.
 
-Define an explicit, consistent session state model across the engine, provider, orchestrator, and UI. State transitions must be deterministic and stale asynchronous results from an earlier session must not overwrite a newer session. Make repeated activation, duplicate completion, cancellation during initialization, timeout, and disposal idempotent where appropriate. Never report completed until the output and all required processing have actually completed; never report failure solely because adjacent layers disagree on an undocumented result shape.
+Define an explicit, consistent session state model across the engine, provider, orchestrator, and UI. State transitions must be deterministic and stale asynchronous results from an earlier session must not overwrite a newer session. Make repeated activation, duplicate completion, cancellation during initialization, timeout, and disposal idempotent where appropriate. Never report completed until the output and all required processing have actually completed. Define the result schema before connecting layers; if a layer returns an invalid or incompatible result, treat it as a contract error, stop safely, and report the failure. Do not silently coerce an invalid result into success or hide a contract mismatch.
 
 ## 9. Testing and evidence requirements
 
@@ -131,13 +131,11 @@ Report exactly which commands ran, which passed or failed, and which could not b
 ## 10. Browser, accessibility, and user experience
 
 - Maintain an explicit supported-browser/device list and test against it; do not advertise a platform merely because the page appears to load.
-- Test on the supported browsers and devices that the project claims to support.
 - Account for browser autoplay restrictions and AudioContext activation/resume requirements.
 - Give clear readiness, progress, completion, and actionable error states. Do not label the app ready merely because a JavaScript module loaded.
 - Make every visible control perform its stated action or visibly indicate why it is unavailable. Prevent double submission and show meaningful feedback for long-running work.
 - Treat keyboard navigation, focus order, screen-reader names/status announcements, contrast, touch targets, zoom, and responsive layouts as product requirements, not optional polish.
 - Keep interface language, phonetic output, error messages, and selected-language state consistent. Do not silently change the user's language or style selection.
-- Keep controls keyboard-accessible and provide meaningful labels and focus behavior.
 - Avoid blocking the UI during synthesis; handle long text and large local media without unbounded memory growth.
 - Ensure the user can understand what is being generated, which language/style is selected, and what the app could not process.
 
@@ -269,7 +267,37 @@ Treat the app as a running product with a real lifecycle, not a page that merely
 - Keep setup, test, release, and recovery instructions executable and current. Review them when tooling, deployment, or architecture changes.
 - A delivered feature remains part of the product lifecycle: monitor the evidence available, fix regressions, and revise its support status when the platform or dependencies change.
 
-## 23. Completion report
+## 23. Project-specific singing design invariants
+
+The following principles are specific to Text-to-Singing and are mandatory design constraints for work in this repository.
+
+### Foundational design principle
+
+> पहले हम गायिका की आवाज़ बनाने का प्रयास नहीं करेंगे। हम पहले यह समझेंगे कि गायिका आवाज़ बनाती कैसे है। फिर उसी प्रक्रिया का गणितीय मॉडल बनाएँगे। यही अंतर साधारण Text-to-Audio और एक वास्तविक Singing Engine के बीच है।
+
+The long-term design target is:
+
+> प्रत्येक वर्ण का शुद्ध उच्चारण + प्रत्येक स्वर का उचित विस्तार + प्रत्येक संगीत नियम का पालन + एक गतिशील, प्रशिक्षित गायिका का स्वर-तंत्र = प्राकृतिक एवं अभिव्यक्तिपूर्ण डिजिटल गायन।
+
+These are approved project goals, not claims that the current implementation has achieved them. They do not guarantee human indistinguishability or universal singing quality.
+
+### Non-negotiable product rules
+
+- Design the pipeline around language-specific text understanding, phonetic/syllable planning, vowel and consonant timing, prosody, music planning, vocal-source/tract modelling, audio rendering, and verified completion. Do not replace this research objective with a generic speech synthesizer or a pitch-shift-only effect.
+- Keep linguistic rules, musical rules, acoustic/physiological models, DSP character processing, and UI/session orchestration as distinct responsibilities with documented interfaces.
+- Treat Sanskrit and Hindi as separate phonological targets even when they share Devanagari. The provider currently declares Sanskrit and Hindi; this declaration is not proof that both have complete or expert-validated pronunciation.
+- Treat Vedic recitation, bhajan, ordinary Hindi singing, khayal, and other styles as distinct performance domains. Do not apply one generic melody or prosody to all of them.
+- A fixed/default melody is a temporary fallback or explicitly named style choice, never evidence of raga intelligence. Do not label output raga-accurate, taal-accurate, tradition-authentic, natural, or human-like without relevant implementation and evaluation evidence.
+- Preserve the user's source text unless a documented language-specific transformation is explicitly required and visible/traceable. Never silently normalize, transliterate, rewrite, or discard text in a way that changes pronunciation or meaning.
+- Distinguish a vocal acoustic approximation from a complete biological model of a singer. A DSP preset or an analyzed voice profile does not establish speaker identity, gender, consent, or permission to imitate a person.
+- The current photo/video display is a visual companion feature; do not describe it as audio input, accompaniment, automatic lyric synchronization, or generated-video capability unless those functions are implemented and tested.
+- Obtain explicit product-owner direction before expanding product scope into audio recording/upload, voice personalization, identifiable voice imitation, downloadable audio export, instrumental accompaniment, accounts, cloud storage/sync, remote APIs, paid services, or collection of analytics. These are not implied requirements merely because they may be useful in a future product.
+- For every new supported language or singing tradition, require its own specification, representative test corpus, exception handling, source references, and acceptance review before advertising support.
+- Prefer scientifically and traditionally grounded improvements that measurably improve a complete user workflow. Do not add complexity that cannot be tied to a user need, measurable quality improvement, or reliability requirement.
+
+When these project-specific goals appear to conflict with a local implementation shortcut, preserve the product goals and document the limitation rather than weakening the target.
+
+## 24. Completion report
 
 At the end of a task, state:
 - what changed and why;
