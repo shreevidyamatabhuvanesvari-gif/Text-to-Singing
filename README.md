@@ -339,7 +339,7 @@ Application shell उपलब्ध हो सकता है, जबकि si
 
 ### 9.3 Session और completion contract
 
-Engine, provider, orchestrator और UI को एक ही documented contract मानना चाहिए।
+Engine, provider, orchestrator और UI को एक ही documented contract मानना चाहिए। Invalid या incompatible result को contract error मानकर सुरक्षित रूप से रोकें और failure report करें; उसे चुपचाप success में न बदलें।
 
 - success तभी जब audio और आवश्यक processing वास्तव में समाप्त हो;
 - cancellation अलग result हो;
@@ -442,6 +442,7 @@ ES modules और dynamic imports की विश्वसनीय जाँ�
 - Engine modules में self-test functions मौजूद हैं।
 - Local provider import के समय मुख्य vocal singing engine self-test चलाता है; उसके विफल होने पर provider registration रोक दी जाती है।
 - Main engine का self-test voice-profile analyzer self-test भी invoke करता है।
+- Provider import पर मुख्य engine self-test चलने की व्यवस्था है; यह provider registration से पहले का module-level gate है, वास्तविक browser playback/completion test नहीं।
 - Vocal-tract और voice-character modules में भी self-test functions हैं; उनकी मौजूदगी अपने-आप उनके runtime में चलने का प्रमाण नहीं।
 - कुछ self-tests numerical/source-level checks हैं, वास्तविक browser audio graph या perceptual singing quality का पूर्ण प्रमाण नहीं।
 - Waveguide connection से संबंधित एक source-level test helper के hard-coded true पर निर्भर है; इसे वास्तविक graph/connection test से बदलना चाहिए।
@@ -615,7 +616,7 @@ ES modules और dynamic imports की विश्वसनीय जाँ�
 
 ## 17. योगदान और code-change प्रक्रिया
 
-Code या architecture बदलने से पहले AGENTS.md पढ़ना आवश्यक है। इसमें 23 sections में project mission, pre-change checks, architecture, phonetic correctness, musicology, audio lifecycle, testing, privacy, runtime readiness, data contracts, deployment और maintenance rules दिए गए हैं।
+Code या architecture बदलने से पहले AGENTS.md पढ़ना आवश्यक है। इसमें 24 sections हैं। सामान्य engineering नियमों के साथ Section 23 में Text-to-Singing के स्वीकृत मूल गायन-डिज़ाइन सिद्धांत और product-specific non-negotiable invariants दिए गए हैं। इनमें भाषा/संगीत/स्वर-मॉडल की पृथक जिम्मेदारियाँ, वर्तमान UI media preview की सीमाएँ, future scope के लिए product-owner approval और प्रत्येक नई भाषा/शैली के लिए अलग validation शामिल हैं।
 
 सामान्य प्रक्रिया:
 
