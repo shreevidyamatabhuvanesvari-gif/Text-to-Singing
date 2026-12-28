@@ -155,7 +155,7 @@ Never turn an audit finding into a timeless fact: tie findings to the inspected 
 - After a commit, verify the resulting commit SHA and inspect the changed file or diff.
 - Never force-push, rewrite shared history, or change branch protection without explicit authorization.
 
-## 15. Product requirements and acceptance criteria
+## 14. Product requirements and acceptance criteria
 
 Every user-visible feature or material behavior change must start from a clear user problem and an intended outcome. Before implementation, identify:
 - the intended user and use case;
@@ -168,7 +168,7 @@ Do not invent product requirements from implementation convenience. Keep accepta
 
 Do not mark a feature complete merely because its code path exists. Verify the user journey from input through planning, synthesis, playback, completion, and error handling.
 
-## 16. Privacy, voice consent, and content rights
+## 15. Privacy, voice consent, and content rights
 
 Treat text, recordings, voice profiles, and generated audio as potentially sensitive user data.
 
@@ -179,7 +179,7 @@ Treat text, recordings, voice profiles, and generated audio as potentially sensi
 - Keep private or consent-restricted recordings out of commits, logs, screenshots, test fixtures, and issue reports. Prefer synthetic, public-domain, or appropriately licensed test material.
 - Provide a clear deletion and cleanup path for user-provided data held in memory, browser storage, object URLs, or any future backend.
 
-## 17. Test discovery and honest validation
+## 16. Test discovery and honest validation
 
 Discover the actual test/build commands from the repository files, package manifests, test configuration, and workflow definitions before running them. Never assume that npm test, a framework, a browser automation tool, or a CI check exists.
 
@@ -192,7 +192,7 @@ When no suitable automated test harness exists:
 
 A test report must identify the exact command or procedure, environment where relevant, result, and any untested path. A build, static analysis result, self-test, deployment, or successful page load must not be presented as proof of perceptual singing quality.
 
-## 18. Reliability, audio quality, and release gates
+## 17. Reliability, audio quality, and release gates
 
 For audio rendering and playback:
 - prevent non-finite samples, uncontrolled gain, clipping, unintended DC offset, and abrupt start/stop artifacts;
@@ -203,8 +203,7 @@ For audio rendering and playback:
 
 Before a public release, verify the complete user journey on the declared browser/device matrix; run the available functional and regression tests; review pronunciation and music-rule correctness; perform listening evaluation for every quality claim; check keyboard/screen-reader accessibility, responsive layout, privacy, security, resource cleanup, and performance; and update the README with actual capabilities and limitations. If a gate has not been met, label the release or feature experimental and state what remains unverified.
 
-
-## 14. Completion report
+## 18. Completion report
 
 At the end of a task, state:
 - what changed and why;
