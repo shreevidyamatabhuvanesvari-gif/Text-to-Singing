@@ -254,6 +254,27 @@ function createNaturalGlottalTable(settings = {}, voiceProfile = null, sampleCou
   return table;
 }
 
+function makePeriodicWaveFromTable(context, table) {
+  const harmonicCount = Math.min(72, Math.floor((context.sampleRate * 0.46) / 170));
+  const real = new Float32Array(harmonicCount + 1);
+  const imag = new Float32Array(harmonicCount + 1);
+  const length = table.length;
+  for (let harmonic = 1; harmonic <= harmonicCount; harmonic += 1) {
+    let cosine = 0;
+    let sine = 0;
+    const step = 2 * Math.PI * harmonic / length;
+    for (let sample = 0; sample < length; sample += 1) {
+      const angle = step * sample;
+      cosine += table[sample] * Math.cos(angle);
+      sine -= table[sample] * Math.sin(angle);
+    }
+    real[harmonic] = (2 * cosine) / length;
+    imag[harmonic] = (2 * sine) / length;
+  }
+  return context.createPeriodicWave(real, imag, { disableNormalization: false });
+}
+
+
 const NATURAL_WORKLET_SOURCE = `
 class SwarSadhikaNaturalVocalSource extends AudioWorkletProcessor {
   static get parameterDescriptors() {
@@ -645,7 +666,7 @@ export function createVocalSingingEngine(options = {}) {
 
       if (!voiceSource) {
         voiceSource = audio.createOscillator();
-        voiceSource.setPeriodicWave(makePeriodicWaveFromLFTable(audio, table));
+        voiceSource.setPeriodicWave(makePeriodicWaveFromTable(audio, table));
         frequencyParam = voiceSource.frequency;
         detuneParam = voiceSource.detune;
       }
