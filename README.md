@@ -568,13 +568,21 @@ Release को पूर्ण तभी कहें जब समर्थि�
 
 ### 16.2 चरण 0 — Audio completion contract (P0 blocker)
 
-वर्तमान code audit में engine के AudioWorklet और oscillator fallback natural completion paths { status: "ended" } resolve करते हैं, जबकि local provider result.completed === true माँगता है; orchestrator भी providerResult.completed === true माँगता है। इसलिए वास्तविक audio समाप्त होने पर भी provider line को reject कर सकता है और session असफल दिख सकता है।
+प्रारंभिक audit में engine के AudioWorklet और oscillator fallback natural completion paths { status: "ended" } resolve करते थे, जबकि provider और orchestrator completed === true माँगते थे। इस mismatch को feature branch fix/audio-completion-contract-20261228 में code change से संबोधित किया गया है: अब दोनों natural-end paths { status: "completed", completed: true, cancelled: false } लौटाते हैं; cancellation और failure के परिणाम अलग हैं; provider तथा orchestrator पूरे canonical result को validate करते हैं। यह परिवर्तन अभी main में merge नहीं हुआ है।
 
 **काम:** engine, provider और orchestrator के लिए एक versioned result schema लागू करें; natural completion, cancellation और failure के अलग terminal states रखें; AudioWorklet और oscillator fallback दोनों में समान contract लागू करें; duplicate completion, stale session, cancellation race, timeout और interrupted AudioContext सुरक्षित संभालें; provider केवल वास्तविक audio completion पर line complete करे; orchestrator सभी lines पूर्ण होने के बाद ही session complete करे।
 
 **स्वीकृति परीक्षण:** success, failure, cancellation, duplicate completion, invalid result, fallback और multi-line integration के automated tests; साथ में हर घोषित browser पर audible playback और natural completion का प्रमाण।
 
-<badge color="danger">BLOCKED — वर्तमान audit में mismatch मौजूद</badge>
+<badge color="warning">IN PROGRESS — feature branch पर सुधार, CI और browser validation शेष</badge>
+
+### 16.2.1 चरण 0 implementation branch
+
+- Branch: [fix/audio-completion-contract-20261228](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/tree/fix/audio-completion-contract-20261228)
+- Regression suite: `node --test tests/audio-completion-contract.test.mjs`
+- GitHub Actions workflow: `.github/workflows/audio-completion-contract.yml`
+- Added checks cover both natural-end code paths, cancellation/failure states, valid one-line and sequential multi-line orchestration, legacy/contradictory results, and provider rejection.
+- These tests and source checks are not a substitute for a real browser AudioContext/AudioWorklet playback test. Gate 0 remains IN_PROGRESS until CI succeeds and actual audio is verified on declared browser/device targets.
 
 ### 16.3 चरण 1 — Sanskrit और Hindi pronunciation engines अलग करना
 
@@ -620,7 +628,7 @@ Monitoring, uptime या incident response का दावा तभी कर
 
 | Gate | आवश्यक प्रमाण | 28 Dec 2026 स्थिति |
 |---|---|---|
-| 0. Audio completion contract | contract, unit, integration, browser tests | **BLOCKED** |
+| 0. Audio completion contract | contract, unit, integration, browser tests | **IN_PROGRESS** — code + regression tests branch पर; CI/browser evidence शेष |
 | 1. Sanskrit/Hindi engines | पृथक specs, corpora, expert review | **NOT STARTED** |
 | 2. Prosody/music planner | rule tests, expert review, integrated output | **NOT STARTED** |
 | 3. Vocal/perceptual quality | model validation, blind listening report | **NOT STARTED** |
