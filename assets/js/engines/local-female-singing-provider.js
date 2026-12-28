@@ -49,8 +49,10 @@ const provider = Object.freeze({
       if (request.signal && request.signal.aborted) {
         return Object.freeze({ completed: false, cancelled: true });
       }
-      if (!result || result.completed !== true) {
-        throw new Error("Audio engine ने पंक्ति के पूरा होने की पुष्टि नहीं की।");
+      if (!result || result.status !== "completed" || result.completed !== true || result.cancelled !== false) {
+        const contractError = new Error("Audio engine ने वैध successful completion result नहीं दिया।");
+        contractError.code = "ENGINE_COMPLETION_CONTRACT_VIOLATION";
+        throw contractError;
       }
       return Object.freeze({ completed: true, lineIndex: request.lineIndex });
     } finally {
