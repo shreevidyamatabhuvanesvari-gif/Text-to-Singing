@@ -297,7 +297,154 @@ These are approved project goals, not claims that the current implementation has
 
 When these project-specific goals appear to conflict with a local implementation shortcut, preserve the product goals and document the limitation rather than weakening the target.
 
-## 24. Completion report
+## 24. Implementation completion programme and evidence gates
+
+This section turns the project's approved product goals into a sequenced implementation and verification programme. It is mandatory for feature planning, implementation, review, and release. It does not mean that the work is already implemented.
+
+### 24.1 Definition of 100% completion
+
+"100% complete" means 100% of the explicitly declared, versioned product scope is implemented, integrated, tested, and supported on its declared environments. It does not mean universal support for every language, raga, singer, browser, device, or future feature.
+
+Before declaring a release complete:
+- publish the supported languages, scripts, singing styles, audio formats, browsers, devices, and intended user workflows for that release;
+- identify excluded and experimental capabilities;
+- close every known blocker that prevents a declared core workflow;
+- satisfy the acceptance criteria in this section and the relevant release gates in Section 17 and Section 20;
+- retain reproducible test and evaluation evidence tied to the release commit;
+- update README.md so its current-state table and limitations match the actual release.
+
+A planned feature outside the declared release scope may remain unimplemented, but it must be clearly listed as out of scope or future work. Do not claim 100% completion while a core advertised workflow is broken, a release-critical defect remains open, or required evidence has not been collected.
+
+### 24.2 Gate 0 — Canonical audio completion contract (blocking)
+
+Resolve the existing engine/provider/orchestrator mismatch before expanding singing features.
+
+Define one documented result schema and use it at every layer. At minimum:
+- successful engine completion resolves with status "completed", completed true, and cancelled false;
+- user cancellation resolves with status "cancelled", completed false, and cancelled true;
+- processing failures reject with a structured error code and actionable message, or use one explicitly documented failure result convention consistently;
+- provider line completion is reported only after the engine confirms successful audio completion;
+- orchestrator session completion is reported only after every requested line has completed successfully;
+- result fields such as sessionId, lineIndex, duration, and diagnostics are included only when they are defined and meaningful.
+
+Apply the same contract to AudioWorklet and oscillator fallback paths. Ensure duplicate terminal events cannot resolve a run twice. Do not convert "ended" to success merely by adding a flag without proving the audio lifecycle reached its natural successful end. Keep cancellation and failure distinct.
+
+Required evidence:
+- positive tests for natural AudioWorklet completion and natural fallback completion;
+- negative tests for worklet failure, node error, provider rejection, invalid result shape, and interrupted playback;
+- cancellation during initialization and playback;
+- repeated activation, duplicate completion, and stale-session tests;
+- one-line and multi-line orchestrator tests;
+- browser playback verification on every declared target browser/device.
+
+Gate 0 remains BLOCKED until the mismatch is fixed and the above evidence is attached to the change/release.
+
+### 24.3 Gate 1 — Separate language-specific pronunciation engines
+
+Do not treat one Devanagari tokenizer as both a complete Sanskrit and Hindi pronunciation engine.
+
+Establish a shared interface with separate language profiles/adapters. The shared interface may expose language identification/selection, script validation, tokenization, syllabification, phonetic events, duration hints, pause/prosody metadata, unsupported-input diagnostics, and source-text mapping. Sanskrit-specific and Hindi-specific rules must remain independently testable.
+
+Sanskrit scope must define the supported classical pronunciation standard and explicitly state whether Vedic accent/recitation is included or excluded. Cover independent vowels, matras, consonant clusters, virama, aspiration, anusvara, chandrabindu, visarga, nukta where relevant, sandhi, syllabification, vowel length, and relevant pronunciation exceptions.
+
+Hindi scope must define the supported standard/register and dialect limits. Cover schwa deletion and retention, conjuncts, nukta/loan sounds, nasalization, aspiration, word boundaries, borrowed vocabulary, context-sensitive pronunciation, and exceptions.
+
+For each language:
+- provide an authoritative rule/source register with scope and known exceptions;
+- maintain a reviewed corpus of words, sentences, edge cases, and negative/unsupported cases;
+- test exact source-text preservation and mapping from input graphemes to generated phonetic events;
+- record expert review and unresolved cases;
+- do not advertise a language/style until its corpus and end-to-end tests meet predeclared acceptance criteria.
+
+Adding a new script or language requires its own adapter, corpus, tests, and support statement; it must not silently inherit Sanskrit or Hindi rules.
+
+### 24.4 Gate 2 — Prosody and music-planning engine
+
+Keep linguistic prosody and musical composition as related but distinct planning stages. The musical planner must consume a validated pronunciation/syllable representation, not re-parse raw text with duplicated language rules.
+
+Define explicit, versioned inputs and outputs for:
+- linguistic syllables, syllable weight/length, phrase boundaries, punctuation, and language-specific stress/intonation cues;
+- composition/style selection and its supported constraints;
+- tonic/reference pitch, swara mapping, permitted pitch movement, note duration, and phrase contour;
+- raga grammar where supported, including aroha/avaroha, chalan, pakad, nyas, characteristic movements, prohibited/weak movements, and context-dependent exceptions;
+- tala cycle, matra positions, laya/tempo, sam, subdivisions, and phrase-to-cycle alignment;
+- chhanda/meter where applicable;
+- ornamentation such as meend, gamak, murki, khatka, and other style-specific gestures only when their implementation and validation exist.
+
+Do not conflate a default melody, a scale, a raga name, or a tala label with a validated raga/tala engine. The planner must either create a valid plan for the selected supported style or return a precise unsupported/ambiguous-style result; it must not silently generate misleading output.
+
+Required evidence:
+- unit tests for note/swara constraints, raga movement rules, tala cycles, phrase alignment, duration calculations, and unsupported cases;
+- reference examples reviewed by qualified music practitioners;
+- deterministic plan output for fixed inputs;
+- integrated playback tests for each style declared supported;
+- regression fixtures for exceptions and boundary conditions.
+
+### 24.5 Gate 3 — Vocal synthesis and perceptual quality
+
+Treat source excitation, vocal-tract filtering, articulation, breath/phonation, register, resonance, vibrato, and character processing as separately documented components. Record model assumptions, units, parameter ranges, sample-rate constraints, numerical stability limits, and known physiological approximations.
+
+Do not describe a voice as natural, female, trained, expressive, or similar to a human singer solely because a preset or numerical self-test exists. Any voice description must be scoped to the tested output and must not imply a real person's identity.
+
+For perceptual evaluation:
+- prepare representative text/audio test items for every language and singing style in scope;
+- include short and long phrases, difficult phonemes, transitions, pauses, and edge cases;
+- compare against a defined baseline or reference where comparison is relevant;
+- randomize and blind clip identities for listeners; match playback loudness and playback conditions;
+- have qualified language/music listeners evaluate pronunciation and style, and representative listeners evaluate intelligibility, stability, naturalness, expression, and artifacts;
+- define rating scales, inclusion criteria, sample size, acceptance thresholds, and analysis method before listening begins;
+- retain anonymized scores, evaluator qualifications, protocol version, test corpus version, and unresolved disagreements;
+- use consented/licensed audio only.
+
+Do not invent universal pass scores. The product owner and relevant experts must set acceptance thresholds for the declared scope before evaluation. Failed criteria require remediation and a repeat evaluation.
+
+### 24.6 Gate 4 — Browser and device verification
+
+Maintain a versioned support matrix. A browser/device becomes supported only after actual end-to-end tests on that environment.
+
+For each target environment, verify:
+- initial load and module import;
+- AudioContext creation, user-gesture activation, resume, interruption, and recovery;
+- AudioWorklet path and non-Worklet fallback where applicable;
+- actual audible output and natural completion, not only engine status;
+- one-line and multi-line order and timing;
+- cancellation, repeated activation, errors, navigation, and disposal;
+- long text, CPU/memory use, audio continuity, clipping, and resource cleanup;
+- keyboard/screen-reader operation, responsive layout, zoom, and fullscreen behavior.
+
+Record browser/version, OS/device, sample rate, test case, result, and known limitations. Do not advertise untested browsers or devices as supported.
+
+### 24.7 Gate 5 — Production reliability and release
+
+Before production release:
+- establish automated unit, contract, integration, and browser regression tests for critical workflows;
+- ensure CI blocks merge/release when required checks fail;
+- validate dependencies, licenses, file input boundaries, privacy, consent, and security configuration;
+- verify accessibility and performance against documented targets;
+- deploy to a preview/staging environment where available and run smoke tests against the deployed origin;
+- verify deployed commit, module/asset paths, cache versioning, and audio playback;
+- document release notes, supported scope, known issues, rollback steps, and recovery ownership;
+- after deployment, perform a post-deploy smoke test and retain the result;
+- use a reversible rollout/rollback for critical regressions where supported.
+
+Do not claim monitoring, uptime, support coverage, or incident response unless those operational capabilities are implemented and exercised.
+
+### 24.8 Required implementation status record
+
+Maintain the following status in README.md and update it whenever implementation or validation changes:
+
+| Gate | Required evidence | Status values |
+|---|---|---|
+| 0. Audio completion contract | contract/unit/integration/browser evidence | BLOCKED, IN_PROGRESS, VERIFIED |
+| 1. Sanskrit/Hindi engines | separate specifications, corpora, expert review, tests | NOT_STARTED, IN_PROGRESS, VERIFIED |
+| 2. Prosody/music planning | rule tests, reference review, integrated output | NOT_STARTED, IN_PROGRESS, VERIFIED |
+| 3. Vocal/perceptual quality | model validation and listening report | NOT_STARTED, IN_PROGRESS, VERIFIED |
+| 4. Browser/device matrix | per-environment end-to-end results | NOT_STARTED, IN_PROGRESS, VERIFIED |
+| 5. Production release | CI, security, accessibility, staging, smoke test, rollback | NOT_STARTED, IN_PROGRESS, VERIFIED |
+
+A gate may be marked VERIFIED only when evidence is reproducible and tied to a commit/version. Source inspection, planned tests, or a documentation update alone cannot set a gate to VERIFIED.
+
+## 25. Completion report
 
 At the end of a task, state:
 - what changed and why;
