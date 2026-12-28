@@ -495,15 +495,32 @@
         if (providerStatus && providerStatus.message) {
           return providerStatus.message + " गायन शुरू नहीं किया गया।";
         }
-        if (!providerStatus || providerStatus.ready !== true) {
-          return "स्थानीय PCM गायन Provider अभी सत्यापित और पंजीकृत नहीं है। Native bridge तथा Offline Female Voice की स्थिति जाँचें।";
+
+        // The restored legacy Provider exposes { registered, engine, selfTest }.
+        // It intentionally has no top-level "ready" field.
+        if (!providerStatus || typeof providerStatus !== "object") {
+          return "स्थानीय गायन Provider की Status जानकारी उपलब्ध नहीं है। गायन शुरू नहीं किया गया।";
         }
-        if (!engineStatus || engineStatus.ready !== true) {
-          return "Text-to-Singing Orchestrator में Provider पंजीकरण की पुष्टि नहीं हुई। गायन शुरू नहीं किया गया।";
+        if (providerStatus.registered !== true ||
+            !engineStatus || engineStatus.providerRegistered !== true || engineStatus.ready !== true) {
+          return "पुराना स्थानीय गायन Provider पंजीकृत या Orchestrator में तैयार नहीं है। गायन शुरू नहीं किया गया।";
+        }
+        if (!providerStatus.engine || providerStatus.engine.ready !== true) {
+          return "पुराना स्थानीय LF गायन इंजन तैयार नहीं है। Audio Engine की स्थिति जाँचें।";
+        }
+        if (!providerStatus.selfTest || providerStatus.selfTest.status !== "PASSED") {
+          return "स्थानीय LF गायन इंजन का Self-Test सफल नहीं हुआ। सुरक्षित रूप से गायन शुरू नहीं किया गया।";
+        }
+        if (engineStatus.output !== "singing" ||
+            engineStatus.voiceGender !== "female" ||
+            engineStatus.voiceStyle !== "melodic" ||
+            !Array.isArray(engineStatus.languages) ||
+            !engineStatus.languages.includes("sa") ||
+            !engineStatus.languages.includes("hi")) {
+          return "स्थानीय गायन Provider की घोषित Sanskrit/Hindi और voice capability जाँच पूरी नहीं हुई। गायन शुरू नहीं किया गया।";
         }
         return "";
       }
-
       function startSinging() {
         // Validate text and both lifecycle layers before hiding controls or requesting fullscreen.
         const originalText = elements.sourceText.value;
