@@ -4,15 +4,17 @@ These instructions apply to the whole repository. Before working on a target pat
 
 ## 1. Mission: build a successful app
 
-The primary objective of this project is to build a successful, dependable, useful, and genuinely high-quality Text-to-Singing application.
+The primary objective is to build, launch, operate, and continuously improve an advanced, genuinely functional, active, dependable, and useful Text-to-Singing application. The goal is a real application people can use for complete tasks—not a static showcase, a collection of disconnected modules, or a demo that only appears to work.
 
-Success is not defined by code existing, a page loading, or a sound being emitted. The app must reliably turn supported text into understandable, musically coherent, expressive singing; communicate its capabilities honestly; work for its intended users and devices; and be maintainable and testable.
+Advanced means demonstrably better user outcomes, pronunciation, musical intelligence, expressive singing, reliability, accessibility, and maintainability. It does not mean unnecessary architectural complexity, fashionable dependencies, or features that are not fully implemented. Prefer a smaller complete workflow over a large set of incomplete capabilities.
+
+The application must reliably turn supported text into understandable, musically coherent, expressive singing; make its operational state clear; recover safely from expected failures; work on its declared browsers/devices; protect user data; and be maintainable and testable. A feature is not functional merely because its UI control or code path exists. The full user journey from input through processing, audible output, completion, and recovery must work.
 
 Make decisions in this order:
-1. Correctness and a dependable end-to-end user experience.
-2. Pronunciation, musical correctness, and perceptual singing quality.
-3. Accessibility, usability, privacy, and security.
-4. Performance, compatibility, maintainability, and clear documentation.
+1. Real user value and complete end-to-end functionality.
+2. Linguistic correctness, musical correctness, and perceptual singing quality.
+3. Runtime reliability, recoverability, accessibility, privacy, and security.
+4. Measured performance, compatibility, maintainability, and operational support.
 
 Do not claim that a capability is complete, natural, production-ready, or universal without evidence appropriate to that claim.
 
@@ -33,12 +35,15 @@ If repository state or a required instruction cannot be inspected, stop before m
 
 - Make the smallest coherent change that solves the stated problem.
 - Do not create, rename, move, or delete files unless the task requires it.
-- Do not add documentation, generated artifacts, dependencies, services, analytics, or external APIs unless requested or clearly necessary and approved.
+- Do not add generated artifacts, dependencies, services, analytics, or external APIs unless requested or clearly necessary and approved. Add or update documentation when this AGENTS.md, Section 12, a release requirement, or the user's task requires it; do not use this scope rule to avoid required documentation.
 - Do not reformat or rewrite unrelated parts of a file.
 - Preserve existing user work and project behavior unless the change explicitly intends to alter them.
 - Keep generated files, temporary assets, credentials, private data, and local machine state out of commits.
 - Never add secrets, API keys, access tokens, private recordings, or identifying user data to the repository.
 - Explain any deliberate breaking change and update affected documentation.
+- Do not ship placeholder screens, dead controls, hard-coded success responses, silent no-op handlers, fake progress, or sample audio presented as the requested generated result. Mocks, stubs, fixtures, and simulated responses belong in tests or clearly labelled development previews only; they must not silently become the production path.
+- Do not mark a feature as available when its required engine, data, permission, configuration, or external dependency is absent. Show a clear unavailable/degraded state and a useful recovery action instead.
+- Do not leave temporary debugging switches, bypasses, test credentials, or development-only behavior enabled in a public release.
 
 ## 4. Architecture and design boundaries
 
@@ -50,7 +55,9 @@ Keep the singing pipeline understandable and modular. Maintain clear responsibil
 - voice characterization and signal processing;
 - audio rendering, provider contracts, orchestration, and UI state.
 
-Do not make one module silently carry rules belonging to another layer. Avoid duplicated phonetic or musical rules across unrelated modules.
+Do not make one module silently carry rules belonging to another layer. Avoid duplicated phonetic or musical rules across unrelated modules. Define stable interfaces between layers, document data ownership and lifecycle, and keep UI, orchestration, domain planning, DSP, and platform adapters independently testable. Avoid circular dependencies and hidden global mutable state.
+
+Before introducing a new subsystem, establish the user problem it solves, its input/output contract, failure behavior, resource ownership, validation strategy, and how it fits the existing architecture. Do not build speculative framework layers without a concrete product need.
 
 Prefer the project's local/browser-based processing approach where it meets quality and privacy requirements. Do not introduce a remote voice service, model download, telemetry, or transmission of user text/audio without explicit approval and a clear explanation of privacy, reliability, cost, and fallback implications.
 
@@ -101,17 +108,19 @@ Use one explicit, documented success contract across engine, provider, and orche
 
 Always release audio nodes, timers, event handlers, and object URLs on completion, cancellation, failure, or page teardown.
 
+Define an explicit, consistent session state model across the engine, provider, orchestrator, and UI. State transitions must be deterministic and stale asynchronous results from an earlier session must not overwrite a newer session. Make repeated activation, duplicate completion, cancellation during initialization, timeout, and disposal idempotent where appropriate. Never report completed until the output and all required processing have actually completed; never report failure solely because adjacent layers disagree on an undocumented result shape.
+
 ## 9. Testing and evidence requirements
 
 Tests are part of implementation, not optional cleanup.
 
 For each change:
 1. For code or behavior changes, add or update focused automated tests. For documentation-only changes, verify factual consistency, internal links, formatting, and the accuracy of described commands instead of adding irrelevant code tests.
-2. Run relevant module/unit tests.
-3. Run integration and browser tests when the change affects UI, audio, providers, or orchestration.
-4. Test both the normal path and relevant failure/fallback paths.
-5. Run available lint, type, build, and CI checks when configured.
-6. Review the final diff for unintended changes.
+2. For code changes, run the relevant unit/module tests; run integration and browser tests when the UI, audio, providers, persistence, or orchestration are affected.
+3. Exercise normal, boundary, invalid-input, failure, cancellation, and fallback paths according to the change's risk.
+4. Run available lint, type, build, security, and CI checks when configured. Do not invent commands or imply a check exists when it does not.
+5. Review the final diff for unintended changes and verify that the implemented behavior satisfies the acceptance criteria.
+6. For documentation-only changes, run applicable link/format checks when available and manually verify repository paths, commands, branch/commit references, and current implementation claims.
 
 For audio-related changes, include deterministic signal/contract checks and browser playback checks where available. Perceptual claims require listening evaluation with defined criteria and representative listeners; numerical self-tests alone are insufficient.
 
@@ -125,6 +134,9 @@ Report exactly which commands ran, which passed or failed, and which could not b
 - Test on the supported browsers and devices that the project claims to support.
 - Account for browser autoplay restrictions and AudioContext activation/resume requirements.
 - Give clear readiness, progress, completion, and actionable error states. Do not label the app ready merely because a JavaScript module loaded.
+- Make every visible control perform its stated action or visibly indicate why it is unavailable. Prevent double submission and show meaningful feedback for long-running work.
+- Treat keyboard navigation, focus order, screen-reader names/status announcements, contrast, touch targets, zoom, and responsive layouts as product requirements, not optional polish.
+- Keep interface language, phonetic output, error messages, and selected-language state consistent. Do not silently change the user's language or style selection.
 - Keep controls keyboard-accessible and provide meaningful labels and focus behavior.
 - Avoid blocking the UI during synthesis; handle long text and large local media without unbounded memory growth.
 - Ensure the user can understand what is being generated, which language/style is selected, and what the app could not process.
@@ -134,6 +146,7 @@ Report exactly which commands ran, which passed or failed, and which could not b
 - Prefer existing platform APIs and existing dependencies over adding packages.
 - Add a dependency only when it materially improves the app; explain its purpose, license, size, security/update posture, and offline implications.
 - Verify the license and provenance of third-party code, fonts, audio samples, datasets, and model assets before adding or distributing them.
+- Measure startup time, time to first audible output, processing latency, CPU use, memory, audio continuity, and behavior on long input before making performance claims. Establish targets from user needs and observed baselines rather than arbitrary numbers.
 - Avoid unbounded buffers, unnecessary resampling, repeated expensive analysis, and leaked audio resources.
 - Preserve graceful fallback behavior where the platform lacks a feature.
 - When changing dynamic import or cache-busting behavior, check all related module URLs and version identifiers for consistency.
@@ -167,6 +180,10 @@ Every user-visible feature or material behavior change must start from a clear u
 Do not invent product requirements from implementation convenience. Keep acceptance criteria testable. For performance-sensitive work, establish a baseline and a measurable target for latency, CPU use, memory, audio continuity, and long-text behavior; do not choose arbitrary thresholds without measurement or a stated product requirement.
 
 Do not mark a feature complete merely because its code path exists. Verify the user journey from input through planning, synthesis, playback, completion, and error handling.
+
+Define a feature's done criteria before implementation. At minimum, include the happy path, supported input boundaries, clear unsupported-input behavior, user-visible state transitions, resource cleanup, accessibility impact, and the relevant automated/manual evidence. Features that are partially implemented must be labelled experimental, preview, or unavailable rather than advertised as complete.
+
+When several possible improvements compete, prioritize the most important complete user workflow and the highest-severity reliability/correctness defects over adding more visible features.
 
 ## 15. Privacy, voice consent, and content rights
 
@@ -203,7 +220,56 @@ For audio rendering and playback:
 
 Before a public release, verify the complete user journey on the declared browser/device matrix; run the available functional and regression tests; review pronunciation and music-rule correctness; perform listening evaluation for every quality claim; check keyboard/screen-reader accessibility, responsive layout, privacy, security, resource cleanup, and performance; and update the README with actual capabilities and limitations. If a gate has not been met, label the release or feature experimental and state what remains unverified.
 
-## 18. Completion report
+## 18. Runtime readiness and active application behavior
+
+Treat the app as a running product with a real lifecycle, not a page that merely loads.
+
+- Define explicit application states such as initializing, ready, busy, degraded, stopping, and failed where they apply. Each state must correspond to verified runtime conditions and have a defined transition and user-visible meaning.
+- Readiness must verify the dependencies required for the advertised action: module registration, supported browser APIs, AudioContext availability/resume, provider registration, successful self-checks, and required configuration. A self-test result must be interpreted accurately and must not replace an end-to-end playback check.
+- Distinguish application-shell availability from singing-engine readiness. The UI may remain usable in a degraded mode, but it must state which functions are unavailable and why.
+- Prevent permanent loading states, silent failures, swallowed exceptions, and controls that appear active while the underlying operation cannot run. Provide retry or recovery when safe.
+- On startup, recover gracefully from unsupported APIs, failed module imports, stale local state, permission restrictions, and interrupted previous sessions. Do not resume or replay prior user content without an intentional user action.
+- Keep the core workflow responsive while processing. Bound work queues and cancel obsolete work when the user changes or replaces a request.
+- Only claim offline/local operation when the deployed app and all required runtime assets are actually available without network access. Test offline behavior rather than inferring it from local synthesis.
+
+## 19. Data, interface, and compatibility contracts
+
+- Define and validate the shape, units, ranges, defaults, and error semantics of data passed between modules. Prefer explicit schemas or documented typed contracts over loosely structured, undocumented objects.
+- Keep units explicit for time, frequency, pitch, gain, sample rate, duration, and buffer sizes. Convert at module boundaries and reject non-finite, out-of-range, or ambiguous values.
+- Version public/internal contracts when a change can affect independent modules, persisted user data, generated assets, or external integrations. Update all callers, tests, and migration paths together.
+- For persisted settings or profiles, validate untrusted stored data, define defaults and migration behavior, and ensure corrupted or old data cannot prevent the app from starting.
+- Do not add persistence, accounts, cloud sync, or backend services merely to appear advanced. Add them only for a defined user need, with explicit data lifecycle, security, consent, and deletion behavior.
+- Ensure error objects and result values are structured, actionable, and consistent. Do not communicate success or failure through message-string matching.
+
+## 20. Deployment, release, and operational verification
+
+- Identify the actual hosting/deployment model and verify that the deployed artifact corresponds to the intended source commit and configuration.
+- Separate development, preview, and production configuration. Do not put credentials or private configuration in client-side code; browser-delivered values are public.
+- Before release, run the available automated checks and a deployed smoke test that exercises the real user journey, not only an HTTP 200 response or successful static build.
+- Verify asset paths, module loading, cache behavior, browser permissions, and audio playback on the deployed origin. Re-test cache-busting/version changes and ensure clients do not mix incompatible module versions.
+- Use staged rollout, feature flags, or a reversible deployment when the infrastructure supports them and the risk justifies them. Document rollback steps for significant releases.
+- After deployment, verify the deployed commit/version and essential user actions. If a critical workflow regresses, disable the affected feature or roll back rather than leaving a knowingly broken active release.
+- Do not claim uptime, production monitoring, support coverage, or incident response unless those capabilities actually exist. For a static site, state the operational limits honestly.
+
+## 21. Security, diagnostics, and operational privacy
+
+- Apply a threat-aware review to user input, uploaded/local files, generated URLs, dynamic imports, third-party scripts, browser storage, and any future server/API boundary.
+- Validate data at trust boundaries; enforce file type and size limits; handle malformed media safely; and avoid unsafe HTML, script construction, and untrusted URL execution.
+- Review dependency provenance and known vulnerabilities before adding or updating dependencies. Minimize third-party runtime code and permissions.
+- Where hosting supports them, configure and verify appropriate security headers and a restrictive Content Security Policy compatible with the actual app. Do not claim these controls are present until verified on the deployed origin.
+- Diagnostics should capture the minimum information needed to diagnose a fault. Redact secrets and personal data; never log raw user text, recordings, voice profiles, generated audio, or access tokens by default.
+- Any analytics, crash reporting, or remote diagnostics that can identify a user or transmit data require an explicit privacy review, user notice/consent where applicable, and an opt-out or disable path.
+- Provide a useful local error identifier or troubleshooting detail without exposing stack traces, internal paths, secrets, or sensitive user data in the public UI.
+
+## 22. Maintenance and continuous improvement
+
+- Keep a prioritized list of known defects, user-impacting limitations, and technical risks. Prioritize by severity and real user impact, not by visual novelty.
+- Turn reproducible user-reported failures into regression cases while removing or anonymizing any personal content.
+- Remove obsolete code paths, dead feature flags, unused dependencies, stale comments, and deprecated contracts when they are no longer needed. Do not preserve duplicate implementations without a documented migration reason.
+- Keep setup, test, release, and recovery instructions executable and current. Review them when tooling, deployment, or architecture changes.
+- A delivered feature remains part of the product lifecycle: monitor the evidence available, fix regressions, and revise its support status when the platform or dependencies change.
+
+## 23. Completion report
 
 At the end of a task, state:
 - what changed and why;
