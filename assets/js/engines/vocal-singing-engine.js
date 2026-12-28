@@ -706,7 +706,9 @@ export function createVocalSingingEngine(options = {}) {
         voiceSource.port.onmessage = event => {
           if (event && event.data && event.data.type === "ended" && active === run) {
             completeRun(run, {
-              status: "ended",
+              status: "completed",
+              completed: true,
+              cancelled: false,
               syllables: run.plan.syllableCount,
               durationSeconds: run.plan.totalDuration,
               synthesisCore: ENGINE_ARCHITECTURE,
@@ -896,7 +898,9 @@ export function createVocalSingingEngine(options = {}) {
       } else {
         voiceSource.onended = () => {
           if (active === run && !run.finished) completeRun(run, {
-            status: "ended",
+            status: "completed",
+            completed: true,
+            cancelled: false,
             syllables: syllableCounter,
             durationSeconds: plan.totalDuration,
             synthesisCore: ENGINE_ARCHITECTURE,
@@ -916,7 +920,7 @@ export function createVocalSingingEngine(options = {}) {
       return promise;
     } catch (error) {
       if (active === run) {
-        completeRun(run, { status: "error", reason: String(error && error.message || error) });
+        completeRun(run, { status: "failed", completed: false, cancelled: false, reason: String(error && error.message || error) });
       }
       throw error;
     }
@@ -940,7 +944,7 @@ export function createVocalSingingEngine(options = {}) {
   async function stop() {
     if (!active) return false;
     const run = active;
-    completeRun(run, { status: "cancelled", reason: "user", modelLoaded: false, accompaniment: false });
+    completeRun(run, { status: "cancelled", completed: false, cancelled: true, reason: "user", modelLoaded: false, accompaniment: false });
     return true;
   }
 
