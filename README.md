@@ -582,7 +582,8 @@ Release को पूर्ण तभी कहें जब समर्थि�
 - Regression suite: `node --test tests/audio-completion-contract.test.mjs`
 - GitHub Actions workflow: `.github/workflows/audio-completion-contract.yml`
 - Added checks cover both natural-end code paths, cancellation/failure states, valid one-line and sequential multi-line orchestration, legacy/contradictory results, and provider rejection.
-- These tests and source checks are not a substitute for a real browser AudioContext/AudioWorklet playback test. Gate 0 remains IN_PROGRESS until CI succeeds and actual audio is verified on declared browser/device targets.
+- GitHub Actions run [#3](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52355961499) completed successfully; the `audio-completion-contract` job and `Run contract regression tests` step passed.
+- These tests and source checks are not a substitute for a real browser AudioContext/AudioWorklet playback test. Gate 0 remains IN_PROGRESS until actual audio is verified on declared browser/device targets.
 
 ### 16.3 चरण 1 — Sanskrit और Hindi pronunciation engines अलग करना
 
