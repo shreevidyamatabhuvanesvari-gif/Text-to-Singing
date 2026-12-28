@@ -5,7 +5,8 @@
  *
  * This module coordinates an explicitly registered local female singing
  * provider. singLine() must resolve only after the line's audio has finished
- * and must return { completed: true }. This module does not synthesize or fake
+ * and return { status: "completed", completed: true, cancelled: false }.
+ * This module does not synthesize or fake
  * audio by itself.
  */
 (function attachTextToSingingEngine(root) {
@@ -287,8 +288,10 @@
           if (session.stopped || controller.signal.aborted) {
             return Object.freeze({ completed: false, cancelled: true, sessionId: session.id });
           }
-          if (!providerResult || providerResult.completed !== true) {
-            throw makeError("LINE_NOT_COMPLETED", "The local singing provider did not explicitly confirm audio completion for line " + line.lineIndex + ".");
+          if (!providerResult || providerResult.status !== "completed" ||
+              providerResult.completed !== true || providerResult.cancelled !== false) {
+            throw makeError("LINE_COMPLETION_CONTRACT_VIOLATION",
+              "The local singing provider returned an invalid completion result for line " + line.lineIndex + ".");
           }
         }
 
