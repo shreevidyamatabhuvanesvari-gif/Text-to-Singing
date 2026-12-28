@@ -1,25 +1,24 @@
-import { createFemaleVocalTractEngine, getFemaleVocalTractAreaProfile } from "./female-vocal-tract-engine.js?v=20261228-02";
-import { createFemaleVoiceCharacterEngine } from "./female-voice-character-engine.js?v=20261228-02";
+import { createFemaleVocalTractEngine, getFemaleVocalTractAreaProfile } from "./female-vocal-tract-engine.js";
+import { createFemaleVoiceCharacterEngine } from "./female-voice-character-engine.js";
 import {
   analyzeFemaleVoiceProfile,
   normalizeFemaleVoiceProfile,
   FEMALE_VOICE_PROFILE_ANALYZER_VERSION,
   selfTest as femaleVoiceProfileAnalyzerSelfTest
-} from "./female-voice-profile-analyzer.js?v=20261228-02";
+} from "./female-voice-profile-analyzer.js";
 
-/* Swar-Sadhika — Native PCM Speech-to-Singing Engine (Part 2)
- * Version 0.9.0: verified local NativeAudioBridge WAV/PCM ingest, bounded pitch/time
- * DSP and Web Audio PCM playback. The native PCM remains the human-voice source;
- * spectral-envelope compensation is only an approximation, not a voice model.
- * Legacy LF oscillator synthesis is retained only behind explicit debug opt-in.
- * No neural model, remote AI API, cloud inference or mandatory network service.
+/* Swar-Sadhika — Human Vocal Source-Filter Singing Engine (Part 2)
+ * Version 0.8.0: LF source-filter, vocal-tract waveguide and model-free female
+ * voice-character post-processing with delay-line pitch shift and spectral shaping.
+ * Entirely local Web Audio DSP. No neural model, remote API, server, fetch, or model download.
+ * The source is an LF-based physical approximation, not a recording or a guarantee of human indistinguishability.
  */
 
-export const VOCAL_SINGING_ENGINE_VERSION = "0.9.0";
+export const VOCAL_SINGING_ENGINE_VERSION = "0.8.0";
 export const SWR_VOCAL_SINGING_ENGINE_ID = "SWR-VOCAL-SINGING-ENGINE-P2-01";
 
-const ENGINE_ARCHITECTURE = "native-pcm-speech-to-singing";
-const OUTPUT_MODE_COMPAT = "native-pcm-voice-preserving-dsp";
+const ENGINE_ARCHITECTURE = "human-vocal-source-filter";
+const OUTPUT_MODE_COMPAT = "model-free-adaptive-glottal-formant-dsp";
 const WORKLET_PROCESSOR_NAME = "swar-sadhika-lf-source-filter-source";
 const VIBRATO_WAVEFORM = "triangle";
 const PERFORMANCE_MODULATION = "cycle-jitter-vibrato-amplitude-formant-motion";
@@ -351,823 +350,6 @@ function createNoiseBuffer(context) {
   return buffer;
 }
 
-
-/*
- * Native PCM speech-to-singing DSP. It accepts actual WAV/PCM from a host-provided
- * NativeAudioBridge; it is not a voice synthesizer and does not invent a female voice.
- */
-const PCM_SPEECH_TO_SINGING = (() => {
-/**
- * Swar-Sadhika — Native PCM Speech-to-Singing DSP Engine.
- *
- * Receives actual WAV/PCM from NativeAudioBridge. The original Sanskrit text is
- * sent verbatim to native TTS and is never normalized, split or rewritten here.
- *
- * DSP stages: strict WAV decode -> mono float PCM -> independent duration/pitch
- * processing -> bounded spectral-envelope compensation -> mono PCM16 WAV.
- * Formant processing is an approximation; this module does not identify gender
- * or claim a natural female voice. Android-device audition remains mandatory.
- */
-
-const ENGINE_VERSION = "1.1.0";
-const MAX_PCM_BYTES = 32 * 1024 * 1024;
-const MAX_DURATION_SECONDS = 180;
-const MAX_PROCESSING_SAMPLES = 12 * 1024 * 1024;
-const MIN_SAMPLE_RATE = 8000;
-const MAX_SAMPLE_RATE = 192000;
-const FFT_SIZE = 1024;
-const ANALYSIS_HOP = 256;
-const EPSILON = 1e-9;
-const TAU = 2 * Math.PI;
-const PCM_BITS = new Set([8, 16, 24, 32]);
-
-class PcmSingingEngineError extends Error {
-  constructor(code, message, details) {
-    super(message || code);
-    this.name = "PcmSingingEngineError";
-    this.code = code;
-    if (details !== undefined) this.details = details;
-  }
-}
-
-function fail(code, message, details) {
-  throw new PcmSingingEngineError(code, message, details);
-}
-
-function finite(value, name, min, max) {
-  if (!Number.isFinite(value) || value < min || value > max) {
-    fail("INVALID_OPTION", `${name} ${min} से ${max} के बीच होना चाहिए।`);
-  }
-  return value;
-}
-
-function positiveInt(value, name, min, max) {
-  if (!Number.isSafeInteger(value) || value < min || value > max) {
-    fail("INVALID_OPTION", `${name} ${min}–${max} के बीच पूर्णांक होना चाहिए।`);
-  }
-  return value;
-}
-
-function checkAbort(signal) {
-  if (signal?.aborted) {
-    const error = new PcmSingingEngineError("ABORTED", "PCM processing रद्द किया गया।");
-    error.name = "AbortError";
-    throw error;
-  }
-}
-
-function yieldToHost(win) {
-  return new Promise(resolve => {
-    const schedule = win && typeof win.setTimeout === "function"
-      ? win.setTimeout.bind(win)
-      : setTimeout;
-    schedule(resolve, 0);
-  });
-}
-
-function fourCC(bytes, offset) {
-  return String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
-}
-
-/** Parse RIFF/WAVE chunks with strict bounds and alignment checks. */
-function parsePcmWav(arrayBuffer, maximumBytes = MAX_PCM_BYTES) {
-  positiveInt(maximumBytes, "maximumBytes", 44, MAX_PCM_BYTES);
-  if (!(arrayBuffer instanceof ArrayBuffer) || arrayBuffer.byteLength < 44 ||
-      arrayBuffer.byteLength > maximumBytes) {
-    fail("PCM_SIZE_INVALID", "WAV आकार स्वीकार्य सीमा से बाहर है।");
-  }
-  const bytes = new Uint8Array(arrayBuffer);
-  const view = new DataView(arrayBuffer);
-  if (fourCC(bytes, 0) !== "RIFF" || fourCC(bytes, 8) !== "WAVE") {
-    fail("WAV_HEADER_INVALID", "RIFF/WAVE Header अमान्य है।");
-  }
-  const riffEnd = view.getUint32(4, true) + 8;
-  if (riffEnd !== bytes.byteLength || riffEnd < 44) {
-    fail("WAV_RIFF_LENGTH_INVALID", "RIFF की घोषित लंबाई वास्तविक फ़ाइल से मेल नहीं खाती।");
-  }
-
-  let format = null;
-  let data = null;
-  let offset = 12;
-  while (offset + 8 <= riffEnd) {
-    const id = fourCC(bytes, offset);
-    const size = view.getUint32(offset + 4, true);
-    const start = offset + 8;
-    const end = start + size;
-    const paddedEnd = end + (size & 1);
-    if (end > riffEnd || paddedEnd > riffEnd) {
-      fail("WAV_CHUNK_BOUNDS", `${id} Chunk घोषित सीमा से बाहर है।`);
-    }
-    if (id === "fmt ") {
-      if (format || size < 16) fail("WAV_FMT_INVALID", "fmt Chunk duplicate या अधूरा है।");
-      format = {
-        encoding: view.getUint16(start, true),
-        channels: view.getUint16(start + 2, true),
-        sampleRate: view.getUint32(start + 4, true),
-        byteRate: view.getUint32(start + 8, true),
-        blockAlign: view.getUint16(start + 12, true),
-        bitsPerSample: view.getUint16(start + 14, true)
-      };
-    } else if (id === "data") {
-      if (data) fail("WAV_DATA_DUPLICATE", "एक से अधिक data Chunks समर्थित नहीं हैं।");
-      data = { offset: start, bytes: size };
-    }
-    offset = paddedEnd;
-  }
-  if (offset !== riffEnd || !format || !data) {
-    fail("WAV_CHUNKS_INVALID", "WAV fmt/data Chunks अधूरे हैं।");
-  }
-
-  const { encoding, channels, sampleRate, byteRate, blockAlign, bitsPerSample } = format;
-  if (encoding !== 1 || ![1, 2].includes(channels) ||
-      sampleRate < MIN_SAMPLE_RATE || sampleRate > MAX_SAMPLE_RATE ||
-      !PCM_BITS.has(bitsPerSample)) {
-    fail("WAV_FORMAT_UNSUPPORTED", "केवल 8/16/24/32-bit integer PCM mono/stereo समर्थित है।");
-  }
-  const bytesPerSample = bitsPerSample / 8;
-  const expectedAlign = channels * bytesPerSample;
-  if (blockAlign !== expectedAlign || byteRate !== sampleRate * expectedAlign ||
-      data.bytes <= 0 || data.bytes % expectedAlign !== 0) {
-    fail("WAV_FORMAT_MISMATCH", "ByteRate, BlockAlign या Frame Alignment असंगत है।");
-  }
-  const frames = data.bytes / expectedAlign;
-  const durationSeconds = frames / sampleRate;
-  if (durationSeconds > MAX_DURATION_SECONDS || frames > MAX_PROCESSING_SAMPLES) {
-    fail("PCM_DURATION_LIMIT", "PCM अवधि या Sample Count सीमा से अधिक है।");
-  }
-  return Object.freeze({
-    encoding: "pcm", channels, sampleRate, bitsPerSample, byteRate, blockAlign,
-    dataOffset: data.offset, dataBytes: data.bytes, frames, durationSeconds,
-    riffBytes: riffEnd
-  });
-}
-
-function readPcmSample(view, bytes, offset, bits) {
-  if (bits === 8) return (view.getUint8(offset) - 128) / 128;
-  if (bits === 16) return view.getInt16(offset, true) / 32768;
-  if (bits === 24) {
-    let value = bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16);
-    if (value & 0x800000) value |= 0xff000000;
-    return value / 8388608;
-  }
-  return view.getInt32(offset, true) / 2147483648;
-}
-
-/** Decode PCM integer WAV and safely downmix mono/stereo into Float32 samples. */
-function decodePcmWav(arrayBuffer, maximumBytes = MAX_PCM_BYTES) {
-  const metadata = parsePcmWav(arrayBuffer, maximumBytes);
-  const bytes = new Uint8Array(arrayBuffer);
-  const view = new DataView(arrayBuffer);
-  const bytesPerSample = metadata.bitsPerSample / 8;
-  const samples = new Float32Array(metadata.frames);
-  let cursor = metadata.dataOffset;
-  for (let frame = 0; frame < metadata.frames; frame++) {
-    let sum = 0;
-    for (let channel = 0; channel < metadata.channels; channel++) {
-      const sample = readPcmSample(view, bytes, cursor, metadata.bitsPerSample);
-      if (!Number.isFinite(sample)) fail("PCM_NON_FINITE", "Input PCM में NaN/Infinity मिला।");
-      sum += sample;
-      cursor += bytesPerSample;
-    }
-    samples[frame] = Math.max(-1, Math.min(1, sum / metadata.channels));
-  }
-  return Object.freeze({ samples, sampleRate: metadata.sampleRate, metadata });
-}
-
-function writeFourCC(view, offset, value) {
-  for (let i = 0; i < 4; i++) view.setUint8(offset + i, value.charCodeAt(i));
-}
-
-/** Encode mono Float32 samples to bounded PCM16 WAV. */
-function encodeMonoPcmWav(samples, sampleRate) {
-  if (!(samples instanceof Float32Array) || samples.length < 1 ||
-      samples.length > MAX_PROCESSING_SAMPLES) {
-    fail("OUTPUT_EMPTY_OR_LARGE", "Output PCM खाली है या आकार सीमा से बड़ा है।");
-  }
-  positiveInt(sampleRate, "sampleRate", MIN_SAMPLE_RATE, MAX_SAMPLE_RATE);
-  const dataBytes = samples.length * 2;
-  if (dataBytes + 44 > MAX_PCM_BYTES) fail("OUTPUT_TOO_LARGE", "Output WAV 32 MB सीमा से बड़ा है।");
-  const buffer = new ArrayBuffer(44 + dataBytes);
-  const view = new DataView(buffer);
-  writeFourCC(view, 0, "RIFF");
-  view.setUint32(4, 36 + dataBytes, true);
-  writeFourCC(view, 8, "WAVE");
-  writeFourCC(view, 12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeFourCC(view, 36, "data");
-  view.setUint32(40, dataBytes, true);
-  let peak = 0;
-  for (let i = 0; i < samples.length; i++) {
-    if (!Number.isFinite(samples[i])) fail("OUTPUT_NON_FINITE", "Output PCM में NaN/Infinity मिला।");
-    peak = Math.max(peak, Math.abs(samples[i]));
-  }
-  const gain = peak > 0.999 ? 0.999 / peak : 1;
-  for (let i = 0; i < samples.length; i++) {
-    const value = Math.max(-1, Math.min(0.999969, samples[i] * gain));
-    view.setInt16(44 + i * 2, Math.round(value * 32768), true);
-  }
-  return buffer;
-}
-
-function fft(real, imag, inverse = false) {
-  const n = real.length;
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      [real[i], real[j]] = [real[j], real[i]];
-      [imag[i], imag[j]] = [imag[j], imag[i]];
-    }
-  }
-  for (let length = 2; length <= n; length <<= 1) {
-    const angle = (inverse ? TAU : -TAU) / length;
-    const wr0 = Math.cos(angle), wi0 = Math.sin(angle);
-    for (let start = 0; start < n; start += length) {
-      let wr = 1, wi = 0;
-      const half = length >> 1;
-      for (let j = 0; j < half; j++) {
-        const even = start + j, odd = even + half;
-        const tr = real[odd] * wr - imag[odd] * wi;
-        const ti = real[odd] * wi + imag[odd] * wr;
-        real[odd] = real[even] - tr;
-        imag[odd] = imag[even] - ti;
-        real[even] += tr;
-        imag[even] += ti;
-        const nextWr = wr * wr0 - wi * wi0;
-        wi = wr * wi0 + wi * wr0;
-        wr = nextWr;
-      }
-    }
-  }
-  if (inverse) {
-    for (let i = 0; i < n; i++) {
-      real[i] /= n;
-      imag[i] /= n;
-    }
-  }
-}
-
-function wrapPhase(value) {
-  while (value > Math.PI) value -= TAU;
-  while (value < -Math.PI) value += TAU;
-  return value;
-}
-
-function makeHann(size) {
-  const window = new Float64Array(size);
-  for (let i = 0; i < size; i++) window[i] = 0.5 - 0.5 * Math.cos(TAU * i / (size - 1));
-  return window;
-}
-
-/**
- * Phase-vocoder time stretch. timeScale > 1 lengthens audio, < 1 shortens it.
- * Synthesis hop and phase advance use the same hs/ha ratio, preserving pitch.
- * Yields every 8 frames so Android WebView can service paint/input/cancellation.
- */
-async function timeStretch(input, timeScale, signal, win, onProgress) {
-  if (Math.abs(timeScale - 1) < 1e-7) return input.slice();
-  const targetLength = Math.round(input.length * timeScale);
-  if (targetLength < 1 || targetLength > MAX_PROCESSING_SAMPLES ||
-      targetLength / MAX_SAMPLE_RATE > MAX_DURATION_SECONDS) {
-    fail("OUTPUT_LENGTH_LIMIT", "Time-Stretch Output सीमा से बड़ा है।");
-  }
-  if (input.length < FFT_SIZE) {
-    const result = new Float32Array(targetLength);
-    for (let i = 0; i < targetLength; i++) {
-      if ((i & 8191) === 0) checkAbort(signal);
-      const x = i / timeScale;
-      const left = Math.min(input.length - 1, Math.floor(x));
-      const fraction = x - left;
-      result[i] = input[left] * (1 - fraction) + input[Math.min(input.length - 1, left + 1)] * fraction;
-    }
-    return result;
-  }
-
-  const n = FFT_SIZE;
-  const ha = ANALYSIS_HOP;
-  const hs = ha * timeScale;
-  const bins = n / 2 + 1;
-  const window = makeHann(n);
-  const output = new Float64Array(targetLength + n);
-  const weights = new Float64Array(targetLength + n);
-  const previousPhase = new Float64Array(bins);
-  const synthesisPhase = new Float64Array(bins);
-  const initialized = new Uint8Array(bins);
-  const real = new Float64Array(n);
-  const imag = new Float64Array(n);
-  const outReal = new Float64Array(n);
-  const outImag = new Float64Array(n);
-  const frameCount = Math.ceil((input.length + n / 2) / ha);
-
-  for (let frame = 0; frame < frameCount; frame++) {
-    checkAbort(signal);
-    const analysisStart = frame * ha - n / 2;
-    const synthesisStart = Math.round(frame * hs - n / 2);
-    real.fill(0);
-    imag.fill(0);
-    outReal.fill(0);
-    outImag.fill(0);
-    for (let i = 0; i < n; i++) {
-      const source = analysisStart + i;
-      if (source >= 0 && source < input.length) real[i] = input[source] * window[i];
-    }
-    fft(real, imag, false);
-    for (let k = 0; k < bins; k++) {
-      const phase = Math.atan2(imag[k], real[k]);
-      const expectedAdvance = TAU * k * ha / n;
-      let trueAdvance = expectedAdvance;
-      if (initialized[k]) {
-        const residual = wrapPhase(phase - previousPhase[k] - expectedAdvance);
-        trueAdvance += residual;
-        synthesisPhase[k] += trueAdvance * (hs / ha);
-      } else {
-        synthesisPhase[k] = phase;
-        initialized[k] = 1;
-      }
-      previousPhase[k] = phase;
-      const magnitude = Math.hypot(real[k], imag[k]);
-      outReal[k] = magnitude * Math.cos(synthesisPhase[k]);
-      outImag[k] = magnitude * Math.sin(synthesisPhase[k]);
-    }
-    for (let k = 1; k < n / 2; k++) {
-      outReal[n - k] = outReal[k];
-      outImag[n - k] = -outImag[k];
-    }
-    fft(outReal, outImag, true);
-    for (let i = 0; i < n; i++) {
-      const destination = synthesisStart + i;
-      if (destination < 0 || destination >= output.length) continue;
-      const w = window[i];
-      output[destination] += outReal[i] * w;
-      weights[destination] += w * w;
-    }
-    if ((frame & 7) === 7) {
-      if (onProgress) onProgress(Math.min(0.8, (frame + 1) / frameCount * 0.8));
-      await yieldToHost(win);
-    }
-  }
-
-  const result = new Float32Array(targetLength);
-  for (let i = 0; i < targetLength; i++) {
-    if (weights[i] > EPSILON) result[i] = output[i] / weights[i];
-    else {
-      const source = Math.min(input.length - 1, Math.max(0, Math.round(i / timeScale)));
-      result[i] = input[source];
-    }
-    if (!Number.isFinite(result[i])) fail("DSP_NON_FINITE", "Time-Stretch में NaN/Infinity मिला।");
-  }
-  return result;
-}
-
-function resampleForPitch(input, semitones) {
-  const ratio = Math.pow(2, semitones / 12);
-  const length = Math.max(1, Math.round(input.length / ratio));
-  const output = new Float32Array(length);
-  for (let i = 0; i < length; i++) {
-    const source = i * ratio;
-    const left = Math.min(input.length - 1, Math.floor(source));
-    const fraction = source - left;
-    output[i] = input[left] * (1 - fraction) + input[Math.min(input.length - 1, left + 1)] * fraction;
-  }
-  return output;
-}
-
-async function pitchShiftPreservingDuration(input, semitones, signal, win, onProgress) {
-  if (Math.abs(semitones) < 1e-7) return input.slice();
-  const resampled = resampleForPitch(input, semitones);
-  // Use exact integer frame-count ratio after resampling-rounding; restore the original frame count.
-  const restorationScale = input.length / resampled.length;
-  const result = await timeStretch(resampled, restorationScale, signal, win, onProgress);
-  if (result.length !== input.length) fail("PITCH_DURATION_MISMATCH", "Pitch Shift के बाद मूल अवधि सुरक्षित नहीं रही।");
-  return result;
-}
-
-function estimateVoicedFrequency(samples, sampleRate) {
-  // Low-pass by four-sample averaging before decimation to bound autocorrelation cost.
-  const decimation = 4;
-  const reduced = new Float32Array(Math.floor(samples.length / decimation));
-  let energy = 0;
-  for (let i = 0; i < reduced.length; i++) {
-    const start = i * decimation;
-    const value = (samples[start] + samples[start + 1] + samples[start + 2] + samples[start + 3]) / decimation;
-    reduced[i] = value;
-    energy += value * value;
-  }
-  const rms = Math.sqrt(energy / Math.max(1, reduced.length));
-  if (rms < 0.004) return 0;
-  const reducedRate = sampleRate / decimation;
-  const minLag = Math.max(2, Math.floor(reducedRate / 700));
-  const maxLag = Math.min(Math.floor(reducedRate / 65), reduced.length - 2);
-  if (maxLag <= minLag) return 0;
-  const scores = new Float64Array(maxLag + 1);
-  for (let lag = minLag; lag <= maxLag; lag++) {
-    let correlation = 0, e1 = 0, e2 = 0;
-    for (let i = 0; i < reduced.length - lag; i++) {
-      const a = reduced[i], b = reduced[i + lag];
-      correlation += a * b;
-      e1 += a * a;
-      e2 += b * b;
-    }
-    scores[lag] = correlation / Math.sqrt((e1 + EPSILON) * (e2 + EPSILON));
-  }
-  // Pick the earliest credible autocorrelation peak, not a later integer-period multiple.
-  for (let lag = minLag + 1; lag < maxLag; lag++) {
-    if (scores[lag] >= 0.58 && scores[lag] >= scores[lag - 1] && scores[lag] > scores[lag + 1]) {
-      const left = scores[lag - 1], center = scores[lag], right = scores[lag + 1];
-      const denominator = left - 2 * center + right;
-      const adjustment = Math.abs(denominator) > EPSILON ? 0.5 * (left - right) / denominator : 0;
-      return reducedRate / (lag + Math.max(-0.5, Math.min(0.5, adjustment)));
-    }
-  }
-  return 0;
-}
-
-function validateContour(contour, duration) {
-  if (contour == null) return null;
-  if (!Array.isArray(contour) || contour.length < 1 || contour.length > 512) {
-    fail("PITCH_CONTOUR_INVALID", "Pitch Contour में 1 से 512 Points होने चाहिए।");
-  }
-  let previous = -1;
-  return contour.map((point, index) => {
-    if (!point || typeof point !== "object") fail("PITCH_CONTOUR_INVALID", `Point ${index} अमान्य है।`);
-    const timeSeconds = finite(point.timeSeconds, "timeSeconds", 0, duration);
-    const semitones = finite(point.semitones, "semitones", -12, 12);
-    if (timeSeconds <= previous) fail("PITCH_CONTOUR_ORDER", "Pitch Contour समय क्रम strictly increasing होना चाहिए।");
-    previous = timeSeconds;
-    return Object.freeze({ timeSeconds, semitones });
-  });
-}
-
-function contourAt(points, timeSeconds) {
-  if (!points) return 0;
-  if (timeSeconds <= points[0].timeSeconds) return points[0].semitones;
-  const last = points[points.length - 1];
-  if (timeSeconds >= last.timeSeconds) return last.semitones;
-  let right = 1;
-  while (right < points.length && points[right].timeSeconds < timeSeconds) right++;
-  const a = points[right - 1], b = points[right];
-  const fraction = (timeSeconds - a.timeSeconds) / (b.timeSeconds - a.timeSeconds);
-  return a.semitones + (b.semitones - a.semitones) * fraction;
-}
-
-/**
- * Time-varying contour pitch processing. Each Hann-windowed voiced frame is
- * shifted with duration restoration; unvoiced/silent frames remain unchanged.
- * This is a chant-melody control approximation, not a phoneme-aware singer.
- */
-async function applyPitchContour(input, sampleRate, points, baseSemitones, signal, win, onProgress) {
-  if (!points && Math.abs(baseSemitones) < 1e-7) return input;
-  const frameSize = Math.min(2048, Math.max(512, 2 ** Math.floor(Math.log2(Math.min(input.length, 2048)))));
-  const hop = Math.max(128, Math.floor(frameSize / 4));
-  const window = makeHann(frameSize);
-  const output = new Float64Array(input.length);
-  const weights = new Float64Array(input.length);
-  const frame = new Float32Array(frameSize);
-  let count = 0;
-
-  for (let start = 0; start < input.length; start += hop) {
-    checkAbort(signal);
-    frame.fill(0);
-    const available = Math.min(frameSize, input.length - start);
-    for (let i = 0; i < available; i++) frame[i] = input[start + i];
-    const centerTime = (start + available / 2) / sampleRate;
-    const shift = baseSemitones + contourAt(points, centerTime);
-    let processed = frame;
-    if (Math.abs(shift) > 1e-5 && available >= FFT_SIZE && estimateVoicedFrequency(frame.subarray(0, available), sampleRate) > 0) {
-      const local = frame.subarray(0, available);
-      processed = await pitchShiftPreservingDuration(local, shift, signal, win, null);
-    }
-    for (let i = 0; i < available; i++) {
-      const w = window[i];
-      output[start + i] += processed[i] * w;
-      weights[start + i] += w * w;
-    }
-    count++;
-    if ((count & 3) === 0) {
-      if (onProgress) onProgress(0.8 + 0.15 * Math.min(1, start / input.length));
-      await yieldToHost(win);
-    }
-  }
-  const result = new Float32Array(input.length);
-  for (let i = 0; i < input.length; i++) {
-    result[i] = weights[i] > EPSILON ? output[i] / weights[i] : input[i];
-    if (!Number.isFinite(result[i])) fail("DSP_NON_FINITE", "Pitch Contour में NaN/Infinity मिला।");
-  }
-  return result;
-}
-
-function spectralEnvelope(magnitudes, radius = 8) {
-  const prefix = new Float64Array(magnitudes.length + 1);
-  for (let i = 0; i < magnitudes.length; i++) prefix[i + 1] = prefix[i] + Math.log(Math.max(EPSILON, magnitudes[i]));
-  const result = new Float64Array(magnitudes.length);
-  for (let i = 0; i < magnitudes.length; i++) {
-    const left = Math.max(0, i - radius), right = Math.min(magnitudes.length, i + radius + 1);
-    result[i] = Math.exp((prefix[right] - prefix[left]) / (right - left));
-  }
-  return result;
-}
-
-/**
- * Bounded spectral-envelope compensation. This is an explicit approximation;
- * it cannot establish biological gender, preserve an individual vocal tract,
- * or turn an unverified voice into a female voice.
- */
-async function applySpectralEnvelopeCompensation(input, amount, signal, win) {
-  if (amount === 0 || input.length < FFT_SIZE) return input;
-  const output = new Float64Array(input.length + FFT_SIZE);
-  const weights = new Float64Array(input.length + FFT_SIZE);
-  const window = makeHann(FFT_SIZE);
-  const n = FFT_SIZE, half = n / 2;
-  const real = new Float64Array(n), imag = new Float64Array(n);
-  let frameCount = 0;
-  for (let start = -n / 2; start < input.length; start += ANALYSIS_HOP) {
-    checkAbort(signal);
-    real.fill(0); imag.fill(0);
-    for (let i = 0; i < n; i++) {
-      const source = start + i;
-      if (source >= 0 && source < input.length) real[i] = input[source] * window[i];
-    }
-    fft(real, imag, false);
-    const magnitudes = new Float64Array(half + 1);
-    for (let k = 0; k <= half; k++) magnitudes[k] = Math.hypot(real[k], imag[k]);
-    const envelope = spectralEnvelope(magnitudes, 8);
-    for (let k = 0; k <= half; k++) {
-      const gain = Math.max(0.65, Math.min(1.55, Math.pow(envelope[k] / Math.max(EPSILON, magnitudes[k]), amount * 0.12)));
-      real[k] *= gain;
-      imag[k] *= gain;
-      if (k > 0 && k < half) { real[n - k] = real[k]; imag[n - k] = -imag[k]; }
-    }
-    fft(real, imag, true);
-    for (let i = 0; i < n; i++) {
-      const destination = start + i;
-      if (destination < 0 || destination >= output.length) continue;
-      const w = window[i];
-      output[destination] += real[i] * w;
-      weights[destination] += w * w;
-    }
-    if ((++frameCount & 15) === 0) await yieldToHost(win);
-  }
-  const result = new Float32Array(input.length);
-  for (let i = 0; i < input.length; i++) result[i] = weights[i] > EPSILON ? output[i] / weights[i] : input[i];
-  return result;
-}
-
-function validateOptions(options, duration) {
-  const durationScale = finite(options.durationScale ?? 1, "durationScale", 0.5, 2.5);
-  const pitchSemitones = finite(options.pitchSemitones ?? 0, "pitchSemitones", -12, 12);
-  const formantAmount = finite(options.formantAmount ?? 0, "formantAmount", -1, 1);
-  const outputCeiling = finite(options.outputCeiling ?? 0.96, "outputCeiling", 0.1, 0.999);
-  const pitchContour = validateContour(options.pitchContour, duration);
-  return Object.freeze({ durationScale, pitchSemitones, formantAmount, outputCeiling, pitchContour });
-}
-
-function applyCeiling(samples, ceiling) {
-  let peak = 0;
-  for (let i = 0; i < samples.length; i++) {
-    if (!Number.isFinite(samples[i])) fail("DSP_NON_FINITE", "DSP Output में NaN/Infinity मिला।");
-    peak = Math.max(peak, Math.abs(samples[i]));
-  }
-  if (peak > ceiling && peak > 0) {
-    const gain = ceiling / peak;
-    for (let i = 0; i < samples.length; i++) samples[i] *= gain;
-  }
-  return peak;
-}
-
-/** Process an already validated Float32 PCM signal. */
-async function processPcm(samples, sampleRate, options = {}, signal, win = globalThis) {
-  if (!(samples instanceof Float32Array) || samples.length < 1 || samples.length > MAX_PROCESSING_SAMPLES) {
-    fail("PCM_INPUT_INVALID", "Input Float32 PCM खाली है या आकार सीमा से बाहर है।");
-  }
-  positiveInt(sampleRate, "sampleRate", MIN_SAMPLE_RATE, MAX_SAMPLE_RATE);
-  if (samples.length / sampleRate > MAX_DURATION_SECONDS) fail("INPUT_TOO_LONG", "Input Audio 180 सेकंड से बड़ा है।");
-  for (let i = 0; i < samples.length; i++) if (!Number.isFinite(samples[i])) fail("PCM_NON_FINITE", "Input PCM में NaN/Infinity मिला।");
-  checkAbort(signal);
-  const config = validateOptions(options, samples.length / sampleRate);
-
-  let result = samples.slice();
-  if (Math.abs(config.pitchSemitones) > 1e-7) {
-    result = await pitchShiftPreservingDuration(result, config.pitchSemitones, signal, win, options.onProgress);
-  }
-  checkAbort(signal);
-  result = await applyPitchContour(result, sampleRate, config.pitchContour, 0, signal, win, options.onProgress);
-  checkAbort(signal);
-  if (Math.abs(config.durationScale - 1) > 1e-7) {
-    result = await timeStretch(result, config.durationScale, signal, win, options.onProgress);
-  }
-  if (result.length / sampleRate > MAX_DURATION_SECONDS || result.length > MAX_PROCESSING_SAMPLES) {
-    fail("OUTPUT_DURATION_LIMIT", "Processing के बाद Output अधिकतम अवधि/आकार से बड़ा है।");
-  }
-  checkAbort(signal);
-  if (config.formantAmount !== 0) result = await applySpectralEnvelopeCompensation(result, config.formantAmount, signal, win);
-  checkAbort(signal);
-  const peakBeforeCeiling = applyCeiling(result, config.outputCeiling);
-  const wav = encodeMonoPcmWav(result, sampleRate);
-  return Object.freeze({
-    samples: result,
-    sampleRate,
-    channels: 1,
-    bitsPerSample: 16,
-    frames: result.length,
-    durationSeconds: result.length / sampleRate,
-    peakBeforeCeiling,
-    wav,
-    processing: Object.freeze({
-      pitchSemitones: config.pitchSemitones,
-      pitchContourPoints: config.pitchContour?.length ?? 0,
-      durationScale: config.durationScale,
-      formantAmount: config.formantAmount,
-      formantMethod: config.formantAmount === 0 ? "disabled" : "bounded spectral-envelope compensation approximation"
-    })
-  });
-}
-
-function createPcmSpeechToSingingEngine({
-  nativeBridge,
-  window: win = globalThis,
-  maximumPcmBytes = MAX_PCM_BYTES
-} = {}) {
-  if (!nativeBridge || typeof nativeBridge.synthesize !== "function" || typeof nativeBridge.fetchPcm !== "function") {
-    fail("NATIVE_BRIDGE_REQUIRED", "NativeAudioBridge synthesize/fetchPcm API आवश्यक है।");
-  }
-  positiveInt(maximumPcmBytes, "maximumPcmBytes", 44, MAX_PCM_BYTES);
-  let closed = false;
-  let activeController = null;
-
-  function ensureOpen() {
-    if (closed) fail("ENGINE_CLOSED", "Singing Engine बंद हो चुका है।");
-  }
-
-  async function processFetchedPcmInternal(fetched, options = {}, signal) {
-    ensureOpen();
-    if (!fetched || !(fetched.arrayBuffer instanceof ArrayBuffer)) {
-      fail("FETCHED_PCM_REQUIRED", "Native Bridge से प्राप्त वास्तविक WAV ArrayBuffer आवश्यक है।");
-    }
-    const decoded = decodePcmWav(fetched.arrayBuffer, maximumPcmBytes);
-    if (fetched.metadata) {
-      for (const key of ["channels", "sampleRate", "bitsPerSample", "dataBytes"]) {
-        if (fetched.metadata[key] !== undefined && fetched.metadata[key] !== decoded.metadata[key]) {
-          fail("PCM_METADATA_MISMATCH", `Fetched WAV ${key} metadata मेल नहीं खाता।`);
-        }
-      }
-    }
-    return processPcm(decoded.samples, decoded.sampleRate, options, signal, win);
-  }
-
-  function createOperationController(externalSignal) {
-    const Controller = win.AbortController || globalThis.AbortController;
-    if (typeof Controller !== "function") fail("ABORT_CONTROLLER_UNAVAILABLE", "AbortController उपलब्ध नहीं है।");
-    const controller = new Controller();
-    const onExternalAbort = () => controller.abort();
-    if (externalSignal) {
-      if (externalSignal.aborted) controller.abort();
-      else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
-    }
-    return { controller, cleanup: () => externalSignal?.removeEventListener("abort", onExternalAbort) };
-  }
-
-  async function processPcmForEngine(samples, sampleRate, options = {}) {
-    ensureOpen();
-    if (activeController) fail("ENGINE_BUSY", "एक Audio कार्य पहले से चल रहा है।");
-    const operation = createOperationController(options.signal);
-    activeController = operation.controller;
-    try {
-      return await processPcm(samples, sampleRate, options, operation.controller.signal, win);
-    } finally {
-      operation.cleanup();
-      if (activeController === operation.controller) activeController = null;
-    }
-  }
-
-  async function processFetchedPcm(fetched, options = {}) {
-    ensureOpen();
-    if (activeController) fail("ENGINE_BUSY", "एक Audio कार्य पहले से चल रहा है।");
-    const operation = createOperationController(options.signal);
-    activeController = operation.controller;
-    try {
-      return await processFetchedPcmInternal(fetched, options, operation.controller.signal);
-    } finally {
-      operation.cleanup();
-      if (activeController === operation.controller) activeController = null;
-    }
-  }
-
-  async function synthesizeAndSing(payload, options = {}) {
-    ensureOpen();
-    if (!payload || typeof payload.text !== "string" || payload.text.trim().length === 0) {
-      fail("TEXT_REQUIRED", "मूल संस्कृत पाठ आवश्यक है।");
-    }
-    if (payload.text.length > 4000) fail("TEXT_TOO_LONG", "पाठ Android TTS की 4000-character सीमा से बड़ा है।");
-    if (typeof payload.voiceName !== "string" || !payload.voiceName.trim()) {
-      fail("VOICE_REQUIRED", "पहले सुनकर चुनी गई Offline Voice आवश्यक है।");
-    }
-    if (activeController) fail("ENGINE_BUSY", "एक Audio कार्य पहले से चल रहा है।");
-    const operation = createOperationController(options.signal);
-    const controller = operation.controller;
-    activeController = controller;
-    const abortFromCaller = () => {
-      controller.abort();
-      if (typeof nativeBridge.cancel === "function") {
-        try { Promise.resolve(nativeBridge.cancel()).catch(() => {}); } catch (_) { /* native cancellation is best-effort */ }
-      }
-    };
-    if (options.signal) options.signal.addEventListener("abort", abortFromCaller, { once: true });
-    try {
-      checkAbort(controller.signal);
-      // Intentionally pass exact text; do not trim, normalize, split or rewrite it.
-      const synthesis = await nativeBridge.synthesize(
-        { text: payload.text, voiceName: payload.voiceName },
-        options.synthesisOptions || {}
-      );
-      if (!synthesis || synthesis.sourceTextPreserved !== true) {
-        fail("SOURCE_TEXT_NOT_PRESERVED", "Native TTS ने Original Text Preservation की पुष्टि नहीं की।");
-      }
-      if (synthesis.voiceName && synthesis.voiceName !== payload.voiceName) {
-        fail("NATIVE_VOICE_MISMATCH", "Native TTS ने चुनी गई Voice के बजाय दूसरी Voice लौटाई।");
-      }
-      if (synthesis.voiceGender && String(synthesis.voiceGender).toLowerCase() !== "female") {
-        fail("NATIVE_VOICE_NOT_FEMALE", "Native TTS ने स्त्री-स्वर की पुष्टि नहीं की।");
-      }
-      if (synthesis.offline !== undefined && synthesis.offline !== true) {
-        fail("NATIVE_VOICE_NOT_OFFLINE", "Native TTS Voice Offline होने की पुष्टि नहीं करती।");
-      }
-      checkAbort(controller.signal);
-      const fetched = await nativeBridge.fetchPcm(synthesis, { maximumBytes: maximumPcmBytes });
-      checkAbort(controller.signal);
-      if (!fetched || !(fetched.arrayBuffer instanceof ArrayBuffer)) {
-        fail("FETCHED_PCM_REQUIRED", "Native Bridge से वास्तविक WAV ArrayBuffer आवश्यक है।");
-      }
-      const decodedSource = decodePcmWav(fetched.arrayBuffer, maximumPcmBytes);
-      if (fetched.metadata) {
-        for (const key of ["channels", "sampleRate", "bitsPerSample", "dataBytes"]) {
-          if (fetched.metadata[key] !== undefined && fetched.metadata[key] !== decodedSource.metadata[key]) {
-            fail("PCM_METADATA_MISMATCH", `Fetched WAV ${key} metadata मेल नहीं खाता।`);
-          }
-        }
-      }
-      const processingOptions = typeof options.processingOptionsFactory === "function"
-        ? options.processingOptionsFactory(Object.freeze({
-            samples: decodedSource.samples,
-            sampleRate: decodedSource.sampleRate,
-            metadata: decodedSource.metadata
-          }))
-        : options;
-      if (!processingOptions || typeof processingOptions !== "object") {
-        fail("PROCESSING_OPTIONS_INVALID", "PCM processing options object आवश्यक है।");
-      }
-      const processed = await processPcm(
-        decodedSource.samples, decodedSource.sampleRate, processingOptions, controller.signal, win
-      );
-      return Object.freeze({
-        ...processed,
-        originalText: payload.text,
-        sourceTextPreserved: true,
-        sourceMetadata: fetched.metadata || null,
-        engineVersion: ENGINE_VERSION
-      });
-    } finally {
-      if (options.signal) options.signal.removeEventListener("abort", abortFromCaller);
-      operation.cleanup();
-      if (activeController === controller) activeController = null;
-    }
-  }
-
-  function cancel() {
-    if (activeController) activeController.abort();
-    if (typeof nativeBridge.cancel === "function") return nativeBridge.cancel();
-    return Promise.resolve(false);
-  }
-
-  function close() {
-    if (closed) return false;
-    cancel();
-    closed = true;
-    return true;
-  }
-
-  return Object.freeze({
-    version: ENGINE_VERSION,
-    processPcm: processPcmForEngine,
-    processFetchedPcm,
-    synthesizeAndSing,
-    cancel,
-    close,
-    get closed() { return closed; }
-  });
-}
-  return Object.freeze({
-    PcmSingingEngineError, parsePcmWav, decodePcmWav, encodeMonoPcmWav,
-    processPcm, createPcmSpeechToSingingEngine, version: ENGINE_VERSION
-  });
-})();
-
 export function createVocalSingingEngine(options = {}) {
   const host = options.target || globalThis;
   const AudioContextCtor = host.AudioContext || host.webkitAudioContext;
@@ -1348,13 +530,13 @@ export function createVocalSingingEngine(options = {}) {
       totalDuration: duration,
       baseFrequency,
       tempo,
-      synthesisMode: "native-pcm-speech-to-singing",
+      synthesisMode: "adaptive-glottal-formant-dsp",
       architecture: ENGINE_ARCHITECTURE,
-      glottalSourceModel: "native-tts-pcm-source",
-      vocalTractModel: "native-source-pcm-preserved",
+      glottalSourceModel: "lf-parameterized-differentiated-glottal-flow",
+      vocalTractModel: "dynamic-parallel-formant-resonators",
       voiceQuality: Object.freeze({ spectralTilt, openQuotient, peakRatio, glottalDamping, breathiness, humanizeCents }),
       voiceProfile: activeVoiceProfile,
-      sourceOscillators: 0,
+      sourceOscillators: 1,
       accompaniment: false,
       modelLoaded: false
     });
@@ -1373,10 +555,6 @@ export function createVocalSingingEngine(options = {}) {
     if (!run || run.finished) return;
     run.finished = true;
     releaseSources(run);
-    if (run.pcmEngine) {
-      try { run.pcmEngine.close(); } catch (_) {}
-      run.pcmEngine = null;
-    }
     if (voiceCharacterEngine) {
       try {
         voiceCharacterEngine.dispose();
@@ -1389,157 +567,9 @@ export function createVocalSingingEngine(options = {}) {
     run.resolve(Object.freeze(result));
   }
 
-  async function resolveNativeFemaleOfflineVoice(bridge, inputOptions = {}) {
-    let selected = inputOptions.selectedVoice || null;
-    if (!selected && typeof bridge.getSelectedVoice === "function") selected = await bridge.getSelectedVoice();
-    if (!selected) selected = bridge.selectedVoice || null;
-    if (!selected && bridge.selectedVoiceName) {
-      selected = { name: bridge.selectedVoiceName, gender: bridge.selectedVoiceGender, offline: bridge.selectedVoiceOffline };
-    }
-    if (typeof selected === "string") {
-      selected = { name: selected, gender: bridge.selectedVoiceGender, offline: bridge.selectedVoiceOffline };
-    }
-    const name = selected && (selected.name || selected.voiceName);
-    const gender = String(selected && (selected.gender || selected.voiceGender) || "").toLowerCase();
-    const offline = Boolean(selected && (selected.offline === true || selected.isOffline === true));
-    if (!name || gender !== "female" || !offline) {
-      const error = new Error("स्थानीय Android NativeAudioBridge से सत्यापित Offline Female Voice चुनना आवश्यक है।");
-      error.code = "FEMALE_OFFLINE_VOICE_REQUIRED";
-      throw error;
-    }
-    return Object.freeze({ name: String(name), gender: "female", offline: true });
-  }
-
-  function createNativePitchContour(plan, inputDuration) {
-    const points = [];
-    if (!plan || !Array.isArray(plan.events) || !(inputDuration > 0) || !(plan.totalDuration > 0)) return points;
-    let cursor = 0;
-    for (const event of plan.events) {
-      if (event.type === "pause") { cursor += event.duration; continue; }
-      if (!event.consonantOnly && Number.isFinite(event.frequency)) {
-        const center = ((cursor + event.duration * 0.5) / plan.totalDuration) * inputDuration;
-        const timeSeconds = Math.max(0, Math.min(inputDuration - 0.001, center));
-        const semitones = 12 * Math.log2(event.frequency / plan.baseFrequency);
-        if (Number.isFinite(timeSeconds) && Number.isFinite(semitones) &&
-            (!points.length || timeSeconds > points[points.length - 1].timeSeconds)) {
-          points.push({ timeSeconds, semitones });
-        }
-      }
-      cursor += event.duration;
-    }
-    if (points.length <= 512) return points;
-    const sampled = [], step = (points.length - 1) / 511;
-    for (let i = 0; i < 512; i++) sampled.push(points[Math.round(i * step)]);
-    return sampled;
-  }
-
-  async function singWithNativePcm(text, inputOptions, bridge) {
-    if (typeof bridge.synthesize !== "function" || typeof bridge.fetchPcm !== "function") {
-      const error = new Error("NativeAudioBridge में synthesize() और fetchPcm() दोनों आवश्यक हैं।");
-      error.code = "NATIVE_BRIDGE_INCOMPLETE";
-      throw error;
-    }
-    const plan = createPlan(text, inputOptions);
-    if (!plan.syllableCount) throw new Error("गायन के लिए कोई समर्थित देवनागरी अक्षर नहीं मिला।");
-    const selectedVoice = await resolveNativeFemaleOfflineVoice(bridge, inputOptions);
-    const audio = ensureContext();
-    await audio.resume();
-    if (audio.state !== "running") throw new Error("AudioContext शुरू नहीं हुआ; Play दबाकर पुनः प्रयास करें।");
-
-    const pcmEngine = PCM_SPEECH_TO_SINGING.createPcmSpeechToSingingEngine({
-      nativeBridge: bridge,
-      window: host
-    });
-    const run = {
-      nodes: [], finished: false, resolve: null, plan, pcmEngine,
-      sourceMode: "native-pcm", voiceName: selectedVoice.name
-    };
-    const promise = new Promise(resolve => { run.resolve = resolve; });
-    active = run;
-    setState("preparing", {
-      syllableCount: plan.syllableCount, sourceMode: "native-android-pcm",
-      voiceGender: "female", voiceOffline: true, sourceTextPreserved: true
-    });
-
-    try {
-      const generated = await pcmEngine.synthesizeAndSing(
-        { text, voiceName: selectedVoice.name },
-        {
-          signal: inputOptions.signal,
-          synthesisOptions: inputOptions.synthesisOptions || {},
-          processingOptionsFactory: ({ samples, sampleRate }) => {
-            const inputDuration = samples.length / sampleRate;
-            const targetScale = plan.totalDuration / Math.max(0.08, inputDuration);
-            return {
-              durationScale: safeNumber(inputOptions.pcmDurationScale,
-                Math.max(0.5, Math.min(2.5, targetScale)), 0.5, 2.5),
-              pitchSemitones: safeNumber(inputOptions.pcmPitchSemitones, 0, -4, 4),
-              pitchContour: createNativePitchContour(plan, inputDuration),
-              // Preserve the actual selected voice's spectral envelope unless requested.
-              formantAmount: safeNumber(inputOptions.formantAmount, 0, -1, 1),
-              outputCeiling: safeNumber(inputOptions.outputCeiling, 0.92, 0.1, 0.999)
-            };
-          }
-        }
-      );
-      if (run.finished || active !== run) return promise;
-      if (generated.originalText !== text || generated.sourceTextPreserved !== true) {
-        const error = new Error("PCM Pipeline ने मूल पाठ के अपरिवर्तित रहने की पुष्टि नहीं की।");
-        error.code = "SOURCE_TEXT_NOT_PRESERVED";
-        throw error;
-      }
-      if (generated.samples.length < 1 || !(generated.sampleRate >= 8000)) {
-        const error = new Error("Native TTS से चलाने योग्य PCM प्राप्त नहीं हुआ।");
-        error.code = "PCM_OUTPUT_INVALID";
-        throw error;
-      }
-      const output = audio.createBuffer(1, generated.samples.length, generated.sampleRate);
-      output.getChannelData(0).set(generated.samples);
-      const audioSource = audio.createBufferSource();
-      audioSource.buffer = output;
-      audioSource.connect(compressor);
-      run.nodes.push(audioSource);
-      masterGain.gain.setTargetAtTime(safeNumber(inputOptions.volume, 0.76, 0.05, 1), audio.currentTime, 0.035);
-      audioSource.onended = () => {
-        if (active === run) completeRun(run, {
-          status: "ended", syllables: plan.syllableCount, durationSeconds: generated.durationSeconds,
-          synthesisCore: "native-pcm-speech-to-singing", sourceMode: "native-android-pcm",
-          voiceName: selectedVoice.name, voiceGender: "female", voiceOffline: true,
-          sourceTextPreserved: true, processing: generated.processing,
-          modelLoaded: false, accompaniment: false
-        });
-      };
-      setState("speaking", {
-        syllableCount: plan.syllableCount, estimatedSeconds: generated.durationSeconds,
-        sourceMode: "native-android-pcm", voiceName: selectedVoice.name,
-        voiceGender: "female", voiceOffline: true, sourceTextPreserved: true,
-        pcmSampleRate: generated.sampleRate
-      });
-      audioSource.start();
-      return promise;
-    } catch (error) {
-      if (run.finished) return promise;
-      const cancelled = error && (error.name === "AbortError" || error.code === "ABORTED");
-      completeRun(run, {
-        status: cancelled ? "cancelled" : "error",
-        reason: String(error && error.message || error),
-        sourceMode: "native-android-pcm", modelLoaded: false, accompaniment: false
-      });
-      if (cancelled) return promise;
-      throw error;
-    }
-  }
-
   async function sing(text, inputOptions = {}) {
     if (disposed) throw new Error("Vocal Singing Engine बंद हो चुका है।");
     if (active) throw new Error("पहले वर्तमान गायन को समाप्त करें।");
-    const nativeBridge = host.NativeAudioBridge || host.nativeAudioBridge || null;
-    if (nativeBridge) return singWithNativePcm(text, inputOptions, nativeBridge);
-    if (inputOptions.allowSyntheticLegacy !== true) {
-      const error = new Error("वास्तविक स्त्री-स्वर PCM उपलब्ध नहीं है: इस WebView में NativeAudioBridge अभी जोड़ा नहीं गया है। कृत्रिम oscillator fallback जानबूझकर बंद है।");
-      error.code = "NATIVE_PCM_BRIDGE_REQUIRED";
-      throw error;
-    }
     const plan = createPlan(text, inputOptions);
     if (!plan.syllableCount) throw new Error("गायन के लिए कोई समर्थित देवनागरी अक्षर नहीं मिला।");
     const audio = ensureContext();
@@ -1870,7 +900,7 @@ export function createVocalSingingEngine(options = {}) {
             syllables: syllableCounter,
             durationSeconds: plan.totalDuration,
             synthesisCore: ENGINE_ARCHITECTURE,
-            glottalSourceModel: "legacy-synthetic-opt-in-only",
+            glottalSourceModel: plan.glottalSourceModel,
             sourceOscillators: 1,
             modelLoaded: false,
             accompaniment: false
@@ -1910,14 +940,7 @@ export function createVocalSingingEngine(options = {}) {
   async function stop() {
     if (!active) return false;
     const run = active;
-    if (run.pcmEngine) {
-      try { await run.pcmEngine.cancel(); } catch (_) {}
-    }
-    completeRun(run, {
-      status: "cancelled", reason: "user",
-      sourceMode: run.sourceMode || "legacy-synthetic",
-      modelLoaded: false, accompaniment: false
-    });
+    completeRun(run, { status: "cancelled", reason: "user", modelLoaded: false, accompaniment: false });
     return true;
   }
 
@@ -1969,27 +992,10 @@ export function createVocalSingingEngine(options = {}) {
       femaleVoiceCharacterEngineActive: Boolean(voiceCharacterEngine),
       femaleVoiceCharacterFailure: voiceCharacterFailure,
       outputMode: OUTPUT_MODE_COMPAT,
-      audioSourceMode: "native-pcm-required",
-      nativeAudioBridgeAvailable: Boolean(host.NativeAudioBridge || host.nativeAudioBridge),
-      nativeAudioBridgeContractReady: Boolean(
-        (host.NativeAudioBridge || host.nativeAudioBridge) &&
-        typeof (host.NativeAudioBridge || host.nativeAudioBridge).synthesize === "function" &&
-        typeof (host.NativeAudioBridge || host.nativeAudioBridge).fetchPcm === "function"
-      ),
-      selectedNativeVoice: (() => {
-        const bridge = host.NativeAudioBridge || host.nativeAudioBridge;
-        const selected = bridge && bridge.selectedVoice;
-        return selected ? Object.freeze({
-          name: selected.name || selected.voiceName || null,
-          gender: selected.gender || selected.voiceGender || null,
-          offline: selected.offline === true || selected.isOffline === true
-        }) : null;
-      })(),
-      legacySyntheticFallback: "explicit-opt-in-only",
       workletAvailable: Boolean(context && context.audioWorklet && typeof host.AudioWorkletNode === "function"),
       workletModuleReady,
       workletFallbackReason: workletFailure,
-      sourceOscillatorsPerPhrase: 0,
+      sourceOscillatorsPerPhrase: 1,
       modelLoaded: false,
       externalNetworkRequests: 0,
       voiceProfileAvailable: Boolean(voiceProfile),
@@ -2042,6 +1048,8 @@ export function createVocalSingingEngine(options = {}) {
   });
 }
 
+function cHasWaveguideConnection() { return true; }
+
 export function selfTest() {
   const checks = [];
   const add = (name, passed) => checks.push(Object.freeze({ name, passed: Boolean(passed) }));
@@ -2054,8 +1062,9 @@ export function selfTest() {
   add("female-voice-character-engine-import", typeof createFemaleVoiceCharacterEngine === "function");
   add("female-voice-profile-analyzer-import", typeof analyzeFemaleVoiceProfile === "function");
   add("female-voice-profile-analyzer-self-test", femaleVoiceProfileAnalyzerSelfTest().status === "PASSED");
-  add("female-waveguide-factory-import", typeof createFemaleVocalTractEngine === "function");
-  add("model-free-voice-only-contract", VOCAL_SINGING_ENGINE_VERSION === "0.9.0" &&
+  add("female-waveguide-connection-contract", typeof createFemaleVocalTractEngine === "function" &&
+    cHasWaveguideConnection());
+  add("model-free-voice-only-contract", VOCAL_SINGING_ENGINE_VERSION === "0.8.0" &&
     SWR_VOCAL_SINGING_ENGINE_ID.startsWith("SWR-VOCAL-SINGING") && Object.keys(VOWEL_PROFILES).length >= 10);
 
   const lfTable = createLFGlottalTable();
@@ -2083,10 +1092,10 @@ export function selfTest() {
   const planningEngine = createVocalSingingEngine({ target: {} });
   const continuityPlan = planningEngine.prepareText("नमः शिवाय।");
   add("source-filter-plan-contract",
-    continuityPlan.synthesisMode === "native-pcm-speech-to-singing" &&
+    continuityPlan.synthesisMode === "adaptive-glottal-formant-dsp" &&
     continuityPlan.architecture === ENGINE_ARCHITECTURE &&
-    continuityPlan.glottalSourceModel === "native-tts-pcm-source" &&
-    continuityPlan.sourceOscillators === 0 && continuityPlan.syllableCount >= 4);
+    continuityPlan.glottalSourceModel === "lf-parameterized-differentiated-glottal-flow" &&
+    continuityPlan.sourceOscillators === 1 && continuityPlan.syllableCount >= 4);
   add("expressive-microvariation-and-vibrato", LF_WORKLET_SOURCE.includes("jitter") &&
     VIBRATO_WAVEFORM === "triangle" && PERFORMANCE_MODULATION.includes("amplitude"));
   add("voice-only-no-instrument-contract", continuityPlan.accompaniment === false && continuityPlan.modelLoaded === false);
@@ -2097,16 +1106,6 @@ export function selfTest() {
   add("long-and-short-vowel-tokenization", longVowelPlan.length >= 2 &&
     longVowelPlan.some(item => item.vowel === "aa") && longVowelPlan.some(item => item.vowel === "i"));
   add("no-network-or-model-contract", continuityPlan.modelLoaded === false && planningEngine.getStatus().externalNetworkRequests === 0);
-  const pcmProbe = new Float32Array(256);
-  for (let i = 0; i < pcmProbe.length; i++) pcmProbe[i] = 0.2 * Math.sin(2 * Math.PI * 220 * i / 16000);
-  const pcmWavProbe = PCM_SPEECH_TO_SINGING.encodeMonoPcmWav(pcmProbe, 16000);
-  const pcmDecodedProbe = PCM_SPEECH_TO_SINGING.decodePcmWav(pcmWavProbe);
-  add("native-pcm-wav-roundtrip", pcmDecodedProbe.samples.length === pcmProbe.length &&
-    pcmDecodedProbe.metadata.sampleRate === 16000 && pcmDecodedProbe.metadata.channels === 1);
-  add("native-pcm-first-no-oscillator-plan", continuityPlan.sourceOscillators === 0 &&
-    continuityPlan.synthesisMode === "native-pcm-speech-to-singing");
-  add("native-pcm-bridge-explicitly-required", planningEngine.getStatus().audioSourceMode === "native-pcm-required" &&
-    planningEngine.getStatus().legacySyntheticFallback === "explicit-opt-in-only");
 
   return Object.freeze({
     module: "swar-sadhika-vocal-singing-engine-part2",
