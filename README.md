@@ -1,16 +1,38 @@
 # Text-to-Singing
 
-> **मुख्य उद्देश्य: एक अत्यंत उन्नत, वास्तविक रूप से कार्यशील, सक्रिय और भरोसेमंद Text-to-Singing ऐप बनाना।**
+> **मुख्य उद्देश्य: एक अत्यंत उन्नत, वास्तविक रूप से कार्यशील, सक्रिय, विश्वसनीय और उपयोगकर्ता-केंद्रित डिजिटल गायन ऐप बनाना।**
 
-Text-to-Singing का दीर्घकालीन लक्ष्य लिखित पाठ को सही उच्चारण, उचित स्वर-विस्तार, संगीत-संगति और मानवीय अभिव्यक्ति के साथ डिजिटल गायन में बदलना है। परियोजना का उद्देश्य केवल आवाज़ या कोई ध्वनि उत्पन्न करना नहीं है। उद्देश्य ऐसा संपूर्ण उत्पाद बनाना है जिसे उपयोगकर्ता वास्तव में चला सके—जहाँ पाठ देने से लेकर गायन सुनने, प्रक्रिया पूरी होने, त्रुटि से उबरने और परिणाम दोबारा प्राप्त करने तक हर चरण विश्वसनीय हो।
+Text-to-Singing का उद्देश्य लिखित पाठ को समझकर उसे सही उच्चारण, उचित स्वर-विस्तार, संगीत-संगति और अभिव्यक्ति के साथ डिजिटल गायन में बदलना है। यह केवल text-to-audio converter या ध्वनि उत्पन्न करने वाला demo नहीं होना चाहिए। यह एक संपूर्ण application होना चाहिए जिसमें उपयोगकर्ता पाठ दे, सिस्टम उसकी भाषा और संरचना समझे, गायन की योजना बनाए, वास्तविक audio उत्पन्न करे, playback पूरा करे और सफलता या त्रुटि की सही जानकारी दे।
 
-**वर्तमान स्थिति:** यह परियोजना अभी प्रोटोटाइप और अनुसंधान-विकास के चरण में है। मौजूदा repository में स्थानीय browser-based DSP और acoustic modelling के आधारभूत modules मौजूद हैं, लेकिन end-to-end completion में एक महत्वपूर्ण integration समस्या तथा भाषा, संगीतशास्त्र, प्राकृतिकता और release-validation से जुड़े कार्य शेष हैं। इसे अभी production-ready, सर्वभाषी, राग-प्रमाणित या मानव-गायिका के समकक्ष प्रणाली नहीं माना जाना चाहिए।
+**वर्तमान स्थिति:** परियोजना अभी prototype तथा research-and-development अवस्था में है। Repository में स्थानीय browser-based DSP, देवनागरी text processing, vocal-tract approximation और voice-character processing के आधारभूत modules हैं। परंतु मुख्य end-to-end workflow में engine/provider completion-contract की महत्वपूर्ण समस्या है। भाषा-विशिष्ट phonology, संगीतशास्त्र, प्राकृतिकता, browser testing और release-readiness के कार्य भी शेष हैं। इसलिए इसे अभी production-ready, सर्वभाषी, राग-प्रमाणित या मानव-गायिका के समकक्ष ऐप नहीं माना जाना चाहिए।
 
 ---
 
-## 1. हमारा उद्देश्य और मूलभूत डिज़ाइन सिद्धांत
+## विषय-सूची
 
-### 1.1 मूलभूत सिद्धांत
+1. परियोजना का उद्देश्य और मूलभूत सिद्धांत
+2. पूर्ण ऐप का उत्पाद-दृष्टिकोण
+3. सफलता और स्वीकृति के मानदंड
+4. वर्तमान ऐप की स्थिति
+5. मौजूदा तकनीकी संरचना
+6. वर्तमान engine और research foundations
+7. भाषा और उच्चारण की आवश्यकताएँ
+8. संगीत और गायन की आवश्यकताएँ
+9. पूर्ण user workflow और runtime व्यवहार
+10. ज्ञात P1 समस्या और तकनीकी blockers
+11. स्थानीय रूप से ऐप चलाना
+12. वर्तमान परीक्षण व्यवस्था और गुणवत्ता सत्यापन
+13. सुरक्षा, privacy, consent और content rights
+14. Performance, accessibility और compatibility
+15. Deployment, release और संचालन
+16. विकास का चरणबद्ध roadmap
+17. योगदान और code-change प्रक्रिया
+18. Repository status, limitations और license
+19. उपयोगी links
+
+## 1. परियोजना का उद्देश्य और मूलभूत सिद्धांत
+
+### 1.1 मूलभूत डिज़ाइन सिद्धांत
 
 > पहले हम गायिका की आवाज़ बनाने का प्रयास नहीं करेंगे। हम पहले यह समझेंगे कि गायिका आवाज़ बनाती कैसे है। फिर उसी प्रक्रिया का गणितीय मॉडल बनाएँगे। यही अंतर साधारण Text-to-Audio और एक वास्तविक Singing Engine के बीच है।
 
@@ -18,83 +40,156 @@ Text-to-Singing का दीर्घकालीन लक्ष्य लि�
 
 > प्रत्येक वर्ण का शुद्ध उच्चारण + प्रत्येक स्वर का उचित विस्तार + प्रत्येक संगीत नियम का पालन + एक गतिशील, प्रशिक्षित गायिका का स्वर-तंत्र = प्राकृतिक एवं अभिव्यक्तिपूर्ण डिजिटल गायन।
 
-यह हमारा स्वीकृत **डिज़ाइन लक्ष्य** है, वर्तमान तकनीकी उपलब्धि का दावा नहीं। इसे हासिल करने के लिए भाषाविज्ञान, ध्वनिविज्ञान, संगीतशास्त्र, स्वर-शरीर-विज्ञान, डिजिटल signal processing, सॉफ्टवेयर इंजीनियरिंग और वास्तविक श्रवण-मूल्यांकन को साथ लेकर चलना होगा।
+यह परियोजना का स्वीकृत **डिज़ाइन लक्ष्य** है, मौजूदा implementation की उपलब्धि का दावा नहीं। इस लक्ष्य के लिए भाषाविज्ञान, ध्वनिविज्ञान, भारतीय संगीतशास्त्र, स्वर-शरीर-विज्ञान, digital signal processing, software engineering और वास्तविक श्रवण-मूल्यांकन को एक साथ विकसित करना होगा।
 
-### 1.3 “अत्यंत उन्नत” का अर्थ
+### 1.3 “अत्यंत उन्नत” का सही अर्थ
 
-इस परियोजना में उन्नत होने का अर्थ अधिक code, अधिक dependencies या केवल आकर्षक UI नहीं है। इसका अर्थ है:
+इस परियोजना में अत्यंत उन्नत होने का अर्थ अधिक code, अधिक dependencies, जटिल architecture या आकर्षक UI नहीं है। इसका अर्थ है:
 
-- भाषा और उच्चारण की गहरी समझ।
-- संगीत और गायन-परंपराओं के नियमों का सही उपयोग।
-- आवाज़ बनने की प्रक्रिया का वैज्ञानिक और परीक्षण-योग्य गणितीय मॉडल।
-- विश्वसनीय audio engine और स्पष्ट runtime state।
-- उपयोगकर्ता के लिए पूरा, सुलभ और त्रुटि-सहिष्णु workflow।
-- मापी हुई performance, सुरक्षा, गोपनीयता और निरंतर सुधार।
+- भाषा और उच्चारण की गहरी, नियम-आधारित समझ।
+- संगीत और गायन-परंपरा के नियमों का सही उपयोग।
+- स्वर उत्पन्न होने की प्रक्रिया का वैज्ञानिक, नियंत्रित और परीक्षण-योग्य मॉडल।
+- वास्तविक और स्थिर audio playback।
+- स्पष्ट application state, readiness और error recovery।
+- सुलभ, responsive और उपयोगकर्ता-केंद्रित अनुभव।
+- मापी हुई performance, privacy, security और निरंतर maintenance।
 
-अधूरी सुविधाओं की लंबी सूची की तुलना में एक छोटा, लेकिन शुरू से अंत तक सही काम करने वाला workflow अधिक महत्वपूर्ण है।
+एक छोटा workflow जो शुरू से अंत तक सही काम करे, अनेक अधूरी सुविधाओं वाले बड़े demo से अधिक मूल्यवान है।
 
-## 2. ऐप की सफलता का मानदंड
+### 1.4 विकास की प्राथमिकता
 
-किसी सुविधा को तभी सफल माना जाएगा जब उसका वास्तविक उपयोगकर्ता-प्रवाह काम करे:
+1. वास्तविक उपयोगकर्ता के लिए end-to-end functionality।
+2. भाषाई और संगीतात्मक शुद्धता।
+3. प्राकृतिक, स्थिर और अभिव्यक्तिपूर्ण गायन की गुणवत्ता।
+4. runtime reliability, recovery और accessibility।
+5. privacy, security और content rights।
+6. मापी हुई performance, compatibility और maintenance।
 
-1. उपयोगकर्ता समर्थित भाषा का पाठ दे सके।
-2. सिस्टम भाषा और लिखित संरचना को सही समझे।
-3. शब्दों, अक्षरों, मात्राओं और विरामों के लिए उचित उच्चारण और अवधि-योजना बने।
-4. चुनी गई संगीत-शैली के अनुसार स्वर, लय और phrase planning हो।
-5. audio engine ध्वनि को स्थिर रूप से render और play करे।
-6. ऐप सही completion, error, cancellation और recovery व्यवहार दिखाए।
-7. उपयोगकर्ता परिणाम सुन सके और समर्थित workflow को विश्वसनीय ढंग से दोहरा सके।
+## 2. पूर्ण ऐप का उत्पाद-दृष्टिकोण
 
-इसके अतिरिक्त, सफलता का मूल्यांकन इन मानकों पर होगा:
+पूर्ण उत्पाद का लक्ष्य एक ऐसा गायन कार्यक्षेत्र है जिसमें उपयोगकर्ता को केवल text box और play button न मिले, बल्कि पाठ से अंतिम सुनाई देने वाले गायन तक का विश्वसनीय अनुभव मिले।
 
-- उच्चारण की शुद्धता और समझने की क्षमता।
-- स्वर की स्थिरता, प्राकृतिकता और अभिव्यक्ति।
-- राग/ताल/शैली के नियमों का पालन, जहाँ वे समर्थित हों।
-- अलग-अलग वाक्यों और लंबे पाठ पर विश्वसनीयता।
-- पहली सुनाई देने वाली ध्वनि तक का समय, processing latency, CPU और memory।
-- accessibility, responsive UI, privacy और security।
+### 2.1 लक्ष्य उपयोगकर्ता-प्रवाह
 
-किसी module का load होना, self-test का pass होना, static page खुलना या एक sound उत्पन्न होना अपने-आप में ऐप की सफलता का प्रमाण नहीं है।
+1. **ऐप शुरू हो:** application shell, आवश्यक modules और configuration की जाँच हो।
+2. **Readiness जाँची जाए:** आवश्यक audio APIs, provider registration और playback readiness सत्यापित हों।
+3. **भाषा चुनी जाए:** केवल वही भाषाएँ दिखाई जाएँ जो वास्तव में समर्थित और परीक्षणित हों।
+4. **पाठ दिया जाए:** उपयोगकर्ता text लिखे या paste करे; मूल पाठ सुरक्षित रहे।
+5. **भाषाई विश्लेषण हो:** वर्ण, स्वर, मात्रा, व्यंजन-समूह, syllables, विराम और prosody पहचाने जाएँ।
+6. **संगीत योजना बने:** लागू गायन-शैली के अनुसार स्वर, pitch movement, अवधि, लय और phrase planning हो।
+7. **Vocal synthesis हो:** स्रोत-ध्वनि, articulation, vocal-tract और voice-character processing लागू हों।
+8. **Playback हो:** audio बिना अनपेक्षित रुकावट, clipping या resource leak के सुने जाने योग्य हो।
+9. **प्रगति दिखे:** वर्तमान पंक्ति, session state और actionable status प्रदर्शित हों।
+10. **समापन या recovery हो:** completion, cancellation और error में स्पष्ट अंतर हो; उपयोगकर्ता सुरक्षित रूप से पुनः प्रयास कर सके।
 
-## 3. वर्तमान ऐप में क्या उपलब्ध है?
+यह लक्ष्य-आधारित workflow है। इसके सभी चरण वर्तमान code में पूर्ण रूप से implemented नहीं हैं।
 
-नीचे दी गई स्थिति main के code snapshot 151d5d8d9dd8901efdab5db9907b65acdfd176b2 के source-level निरीक्षण पर आधारित है। इसके बाद main पर किए गए commits दस्तावेज़ी बदलाव थे; संबंधित engine और UI स्रोतों के blob SHA उसी code snapshot के अनुरूप मिले।
+### 2.2 अपेक्षित उत्पाद-क्षमताएँ और उनकी वर्तमान स्थिति
 
-| क्षेत्र | repository में वर्तमान आधार | स्थिति / सीमा |
+| क्षमता | पूर्ण ऐप में अपेक्षा | वर्तमान स्थिति |
 |---|---|---|
-| भाषा चयन | UI में संस्कृत और हिंदी चयन | दोनों भाषाएँ घोषित हैं; उनकी pronunciation quality समान रूप से सत्यापित नहीं |
-| पाठ इनपुट | देवनागरी पाठ के लिए editor | मूल पाठ को बदलने के बजाय ज्यों का त्यों भेजने का प्रयास |
-| बहु-पंक्ति पाठ | line-break आधारित orchestration | completion contract दोष के कारण विश्वसनीय multi-line completion बाधित हो सकता है |
-| स्थानीय synthesis | Web Audio API आधारित engine | browser runtime पर निर्भर; वास्तविक playback validation आवश्यक |
-| Sanskrit tokenizer | स्वर, मात्राएँ, हलन्त/व्यंजन-समूह, कुछ ध्वनि-चिह्न | Sanskrit-केंद्रित आधार; Hindi phonology अलग से पूर्ण नहीं |
-| Vowel acoustics | 12 स्वर-प्रोफ़ाइल और formant parameters | approximation; प्रत्येक गायिका की सार्वभौमिक anatomical profile नहीं |
-| Vocal tract | 20-section waveguide model | Kelly–Lochbaum से प्रेरित acoustic approximation |
-| Voice character | तीन DSP presets | pitch/formant/spectral processing; मानव-गायिका की नकल का प्रमाण नहीं |
-| Voice profile analysis | स्थानीय audio data से pitch/resonance features | analyzer API मौजूद; UI में recording/upload workflow नहीं |
-| Media preview | फोटो और वीडियो चयन; 9:16 display | केवल दृश्य preview; यह audio input या accompaniment नहीं |
-| Fullscreen | immersive/fullscreen गायन कार्यक्षेत्र | browser permission/API पर निर्भर |
-| वाद्य-संगत | engine status में voice-only output | tabla, tanpura या अन्य accompaniment engine उपलब्ध नहीं |
+| Text input | समर्थित script/language के text का सुरक्षित input | Sanskrit/Hindi text editor मौजूद |
+| Language handling | प्रत्येक भाषा की पृथक pronunciation rules | Sanskrit-केंद्रित tokenizer; Hindi rules अधूरे |
+| Syllable/prosody | syllable, duration, stress और pause planning | सीमित आधार; पूर्ण prosody engine नहीं |
+| Musical planning | swara, raga, taal, laya और style-aware planning | fixed आठ-step default melody; पूर्ण raga/taal engine नहीं |
+| Vocal synthesis | नियंत्रित और अभिव्यक्तिपूर्ण singing source | स्थानीय DSP/source-filter foundation |
+| Voice character | स्पष्ट, नियंत्रित और validated voice characteristics | तीन DSP presets; मानव-समानता प्रमाणित नहीं |
+| Voice profile | consent-based local profile workflow | analyzer API मौजूद; UI workflow नहीं |
+| Playback | reliable start, completion, cancellation और recovery | integration completion mismatch मौजूद |
+| Visual media | optional photo/video display और current-line presentation | photo/video preview और fullscreen UI मौजूद |
+| Audio upload | consent-based recording/import where justified | मौजूदा UI में उपलब्ध नहीं |
+| Audio export | generated file export, format और download lifecycle | मौजूदा code में उपलब्ध होने की पुष्टि नहीं |
+| Accompaniment | यदि product scope में तय हो तो ताल/वाद्य layers | वर्तमान engine voice-only है |
+| Diagnostics | उपयोगकर्ता और developer के लिए सुरक्षित runtime diagnostics | सीमित readiness/module status जानकारी |
+| Release operation | browser matrix, deployed smoke tests और rollback | औपचारिक release gates अभी स्थापित नहीं |
 
-### 3.1 वर्तमान UI में उपयोगकर्ता क्या कर सकता है?
+Audio export, accounts, cloud sync, remote voice services या accompaniment जैसी सुविधाएँ केवल “advanced” दिखने के लिए नहीं जोड़ी जाएँगी। प्रत्येक के लिए स्पष्ट user need, privacy impact, architecture और acceptance criteria तय करना आवश्यक है।
+
+## 3. सफलता और स्वीकृति के मानदंड
+
+कोई सुविधा तभी पूर्ण मानी जाएगी जब उसका घोषित उपयोगकर्ता-प्रवाह वास्तविक वातावरण में काम करे।
+
+### 3.1 Core end-to-end acceptance
+
+- समर्थित input खाली, malformed या अनुपयुक्त होने पर सही validation message मिले।
+- चुनी हुई भाषा session के दौरान स्थिर रहे।
+- मूल text अनचाहे Unicode normalization या rewriting से न बदले।
+- प्रत्येक समर्थित पंक्ति का processing और audio completion क्रमबद्ध हो।
+- सफल audio completion के बाद ही ऐप success state दिखाए।
+- cancellation को success या failure के रूप में गलत न दिखाया जाए।
+- engine/provider failure पर session साफ़ रूप से समाप्त हो और उपयोगकर्ता पुनः प्रयास कर सके।
+- पुराने session का asynchronous result नए session की स्थिति को न बदले।
+- सभी audio nodes, event listeners, timers और object URLs उचित lifecycle पर release हों।
+
+### 3.2 Singing quality acceptance
+
+- उच्चारण भाषाई रूप से समझने योग्य और संदर्भानुकूल हो।
+- दीर्घ/ह्रस्व स्वर और व्यंजन-ध्वनियाँ उचित हों।
+- स्वर-स्थिरता और pitch movement नियंत्रित हों।
+- phrase timing और विराम भाषा/रचना के अनुकूल हों।
+- घोषित राग/ताल/style का पालन विशेषज्ञों द्वारा जाँचा गया हो।
+- naturalness का दावा structured listening evaluation से समर्थित हो।
+
+### 3.3 Non-functional acceptance
+
+- startup और first-audible-output latency मापी जाए।
+- CPU, memory और long-text behavior पर सीमा तय हो।
+- UI keyboard, screen reader, touch और responsive layouts में उपयोगी हो।
+- browser compatibility घोषित matrix के आधार पर जाँची जाए।
+- user content बिना अनुमति remote service पर न जाए।
+- deployment के बाद भी वास्तविक workflow smoke-tested हो।
+
+किसी module का load होना, page का खुलना, self-test pass होना, build/deployment सफल होना या एक sound निकलना पूरे ऐप की सफलता का प्रमाण नहीं है।
+
+## 4. वर्तमान ऐप की स्थिति
+
+निम्न विवरण main के code snapshot 151d5d8d9dd8901efdab5db9907b65acdfd176b2 पर source-level inspection के आधार पर है। इसके बाद main पर किए गए commits दस्तावेज़ी बदलाव थे; संबंधित UI और engine files के source blob SHA वही रहे।
+
+### 4.1 मौजूदा UI
 
 मौजूदा index.html में:
 
-- संस्कृत या हिंदी का चयन।
-- पाठ लिखना या paste करना।
-- फोटो या वीडियो चुनकर 9:16 media display में preview करना।
-- “फुल स्क्रीन + गायन” नियंत्रण दबाकर उपलब्ध स्थानीय provider के माध्यम से गायन शुरू करने का प्रयास।
-- Immersive display में वर्तमान पंक्ति देखना।
-- Escape या display पर tap करके चल रहे session से बाहर आना/cancel करना।
+- Sanskrit और Hindi भाषा चयन।
+- देवनागरी text editor।
+- मूल पंक्तियों का line-break आधार पर preview और orchestration।
+- स्थानीय फोटो/वीडियो चयन।
+- 9:16 media display।
+- Fullscreen/immersive display।
+- गायन के समय current line दिखाने का क्षेत्र।
+- status तथा error messages।
+- session से बाहर आने/cancel करने के लिए Escape और display interaction।
 
-वीडियो preview muted है। चुनी गई फोटो/वीडियो गायन का audio source नहीं है। Audio recording upload या user voice recording का UI अभी उपलब्ध नहीं है।
+वीडियो preview muted है। चुनी हुई फोटो या वीडियो गायन का audio source नहीं है। यह media preview सुविधा है, audio-upload या accompaniment feature नहीं।
 
-### 3.2 वर्तमान ऐप को पूर्ण घोषित क्यों नहीं किया गया है?
+### 4.2 मौजूदा technical base
 
-Engine, provider और orchestrator में completion contract की असंगति है। इसका विस्तृत विवरण अनुभाग 8 में दिया गया है। जब तक यह defect ठीक करके browser में end-to-end सत्यापित नहीं होता, तब तक पूरे गायन workflow को विश्वसनीय रूप से पूर्ण घोषित नहीं किया जा सकता।
+| क्षेत्र | वर्तमान आधार | सीमा |
+|---|---|---|
+| Runtime | Browser JavaScript और Web Audio API | browser permission/API support पर निर्भर |
+| Provider | Local singing provider | completion mismatch के कारण line failure हो सकता है |
+| Orchestration | Sanskrit/Hindi provider contract और line sequencing | provider result में explicit completed true अपेक्षित |
+| Text tokenizer | Devanagari/Sanskrit-केंद्रित | Hindi phonology अलग से पूर्ण नहीं |
+| Vowel profiles | 12 स्वर-प्रोफ़ाइल और formant parameters | निश्चित acoustic approximation |
+| Vocal tract | 20-section waveguide model | जैविक vocal tract का पूर्ण मॉडल नहीं |
+| Voice character | तीन DSP presets | pitch/formant/spectral processing; human-quality प्रमाण नहीं |
+| Voice profile analysis | स्थानीय audio data से pitch/resonance features | analyzer API मौजूद; UI में recording/upload workflow नहीं |
+| Melody | fixed आठ-step default pattern | स्वतंत्र raga/taal planning नहीं |
+| Accompaniment | voice-only engine status | tabla/tanpura/instrument layers नहीं |
 
-## 4. तकनीकी संरचना और modules
+### 4.3 मौजूदा implementation और लक्ष्य में अंतर
 
-Repository की मौजूदा संरचना:
+- वर्तमान code में कुछ phonetic processing है; complete language understanding नहीं।
+- वर्तमान code में melody है; complete musicological system नहीं।
+- वर्तमान code में vocal-tract approximation है; पूर्ण गायिका physiology नहीं।
+- वर्तमान code में DSP presets हैं; validated individual singer model नहीं।
+- वर्तमान UI में media preview है; audio editing/recording system नहीं।
+- वर्तमान provider registration है; reliable successful completion अभी contract defect से बाधित है।
+
+इस अंतर को README और release claims में स्पष्ट रखना अनिवार्य है।
+
+## 5. मौजूदा तकनीकी संरचना
+
+### 5.1 Repository map
 
 ~~~
 Text-to-Singing/
@@ -112,101 +207,204 @@ Text-to-Singing/
             └── vocal-singing-engine.js
 ~~~
 
-### 4.1 मुख्य files की जिम्मेदारी
+### 5.2 Module responsibilities
 
 | File | जिम्मेदारी |
 |---|---|
-| index.html | UI, भाषा चयन, text editor, media preview, fullscreen और user-visible status |
-| text-to-singing-engine.js | provider registration, line splitting, session orchestration और completion/error handling |
-| local-female-singing-provider.js | स्थानीय singing engine को provider contract से जोड़ना |
-| vocal-singing-engine.js | देवनागरी events, singing plan, vocal-source synthesis और Web Audio rendering |
-| female-vocal-tract-engine.js | vowel area profiles और waveguide-आधारित vocal-tract filtering |
-| female-voice-character-engine.js | pitch-shift तथा spectral shaping से voice character processing |
-| female-voice-profile-analyzer.js | स्थानीय audio samples से pitch, periodicity और resonance-संबंधी features |
+| index.html | UI, language selection, text input, media preview, fullscreen और user-visible status |
+| text-to-singing-engine.js | provider registration, line splitting, session orchestration, cancellation और completion/error handling |
+| local-female-singing-provider.js | local vocal engine को provider interface से जोड़ना |
+| vocal-singing-engine.js | Devanagari tokenization, singing plan, glottal-source/filter synthesis और Web Audio rendering |
+| female-vocal-tract-engine.js | vowel-area profiles और waveguide आधारित vocal-tract filtering |
+| female-voice-character-engine.js | pitch shifting और spectral shaping |
+| female-voice-profile-analyzer.js | local audio से pitch, periodicity और resonance features |
 
-### 4.2 इच्छित processing pipeline
+### 5.3 Target architecture
 
 ~~~mermaid
 flowchart TD
-    A[उपयोगकर्ता का पाठ] --> B[भाषा और Unicode जाँच]
-    B --> C[Phonetic analysis और syllable planning]
-    C --> D[Prosody और duration planning]
-    D --> E[Musical planning: swara, raga, taal, laya]
-    E --> F[Vocal source और vocal-tract modelling]
-    F --> G[Voice character और signal processing]
-    G --> H[Web Audio rendering और playback]
-    H --> I[Provider completion result]
-    I --> J[Orchestrator और UI status]
-    J --> K[सफलता, cancellation या actionable error]
+    A[User text] --> B[Unicode and language validation]
+    B --> C[Language-specific phonetic analysis]
+    C --> D[Syllable and prosody planning]
+    D --> E[Musical planning]
+    E --> F[Vocal source and tract synthesis]
+    F --> G[Voice character and expression]
+    G --> H[Audio rendering and playback]
+    H --> I[Provider result contract]
+    I --> J[Session orchestrator]
+    J --> K[UI state and user feedback]
 ~~~
 
-यह परियोजना की लक्ष्य-आधारित architecture है। सभी blocks वर्तमान code में पूर्ण रूप से लागू हैं, ऐसा दावा नहीं है। विशेष रूप से स्वतंत्र raga/taal planning और उन्नत prosody अभी विकास का विषय हैं।
+यह लक्ष्य-आधारित architecture है। स्वतंत्र musical planning, advanced prosody और सभी language-specific processing अभी पूर्ण modules के रूप में उपलब्ध नहीं हैं।
 
-## 5. वर्तमान तकनीकी आधार का विवरण
+## 6. वर्तमान engine और research foundations
 
-### 5.1 भाषा और phonetic processing
+### 6.1 Vocal singing engine
 
-vocal-singing-engine.js में Sanskrit-केंद्रित tokenizer निम्न संरचनाओं को पहचानने का आधार देता है:
+मुख्य engine में Devanagari/Sanskrit-केंद्रित tokenizer, स्वर-प्रोफ़ाइल, consonant noise profiles, singing plan और Web Audio synthesis का आधार है। Vowel profiles में formant frequencies तथा bandwidths शामिल हैं।
 
-- स्वतंत्र स्वर और मात्राएँ।
-- व्यंजन और हलन्त।
-- संयुक्ताक्षर/व्यंजन-समूह।
-- नुक़्ता।
+### 6.2 Vocal tract
+
+female-vocal-tract-engine.js में 20-section waveguide model और 12 vowel-area profiles हैं। Reflection coefficients नियंत्रित सीमा में रखे जाते हैं। यह Kelly–Lochbaum से प्रेरित numerical acoustic approximation है।
+
+### 6.3 Voice character
+
+female-voice-character-engine.js के तीन presets spectral shaping और pitch processing करते हैं। Preset का नाम या pitch shift वास्तविक महिला-स्वर, किसी व्यक्ति की पहचान या trained singer जैसा output प्रमाणित नहीं करता।
+
+### 6.4 Voice profile analyzer
+
+female-voice-profile-analyzer.js स्थानीय audio samples से pitch, periodicity और spectral/resonance features निकाल सकता है। यह feature analyzer है, speaker gender/identity classifier या voice cloning engine नहीं।
+
+### 6.5 Local/offline processing
+
+समीक्षित engine/provider path स्थानीय Web Audio synthesis पर आधारित है और उसमें remote neural voice API का उपयोग नहीं मिला। लेकिन पूरी website का offline उपलब्ध होना अलग विषय है: HTML और सभी आवश्यक assets पहले load होने चाहिए। पूर्ण offline claim deployed offline परीक्षण के बाद ही किया जाएगा।
+
+## 7. भाषा और उच्चारण की आवश्यकताएँ
+
+एक ही Devanagari script में लिखे जाने का अर्थ यह नहीं कि हर भाषा का उच्चारण एक जैसा है।
+
+### 7.1 आवश्यक linguistic distinctions
+
+- स्वतंत्र स्वर और मात्रा।
+- ह्रस्व/दीर्घ स्वर।
+- व्यंजन, aspiration और consonant clusters।
+- हलन्त तथा conjuncts।
+- नुक़्ता और borrowed sounds।
 - अनुस्वार, चन्द्रबिन्दु और विसर्ग।
-- punctuation तथा phrase pauses।
-- कुछ व्यंजनों के लिए aspirated, plosive और sibilant noise profiles।
+- syllabification और word boundaries।
+- sandhi और context-sensitive pronunciation।
+- Hindi schwa deletion और उसके अपवाद।
+- sentence/phrase pauses और prosody।
 
-बारह vowel profiles में formant frequencies और bandwidth parameters दिए गए हैं। दीर्घ स्वरों और कुछ clusters के लिए duration adjustments भी हैं।
+### 7.2 अलग traditions
 
-**सीमा:** साझा Devanagari tokenizer को Sanskrit और Hindi की संपूर्ण phonology नहीं माना जा सकता। हिंदी के schwa deletion, संदर्भ-आधारित उच्चारण, बोलियों और अपवादों का स्वतंत्र implementation तथा परीक्षण आवश्यक है।
+निम्न को एक समान rule set में नहीं मिलाना चाहिए:
 
-### 5.2 Vocal source और acoustic modelling
+- Classical/Sanskrit pronunciation।
+- Vedic recitation और उसके विशिष्ट स्वर/उच्चारण नियम।
+- सामान्य आधुनिक हिंदी।
+- भजन और devotional singing।
+- खयाल तथा अन्य raga-based classical styles।
+- क्षेत्रीय भाषाएँ, बोलियाँ और अन्य performance traditions।
 
-मुख्य engine local Web Audio synthesis का उपयोग करता है। इसका LF (Liljencrants–Fant) से प्रेरित glottal-source/filter दृष्टिकोण एक गणितीय acoustic approximation है। यह कोई prerecorded singer sample या trained neural voice model नहीं है।
+प्रत्येक नई भाषा या शैली के लिए अलग specification, विश्वसनीय स्रोत, examples, exceptions और evaluation corpus आवश्यक होगा।
 
-female-vocal-tract-engine.js में 20-section waveguide और 12 vowel-area profiles हैं। Reflection coefficients को सीमित सीमा में रखा जाता है, ताकि numerical instability कम हो।
+## 8. संगीत और गायन की आवश्यकताएँ
 
-यह उपयोगी research foundation है, पर संपूर्ण vocal-fold biomechanics, breath pressure, laryngeal motion, register transitions और हर गायिका की व्यक्तिगत anatomy का पूरा मॉडल नहीं।
+संगीतात्मक correctness के लिए केवल pitch sequence पर्याप्त नहीं है।
 
-### 5.3 Voice-character DSP
+लागू होने पर इन concepts को स्पष्ट model करना होगा:
 
-female-voice-character-engine.js में ये presets मौजूद हैं:
+- स्वर और श्रुति।
+- राग, आरोह-अवरोह, पकड़, चलन और न्यास।
+- मींड, गमक और शैली-विशिष्ट अलंकार।
+- ताल, लय और मात्राएँ।
+- छंद, syllable timing और phrase structure।
+- रचना के अनुसार भाव, विराम और melodic contour।
 
-- soft-feminine
-- clear-feminine
-- gentle-feminine
+वर्तमान engine में fixed आठ-step default melody है। इसे raga engine, shruti-accurate system या tradition-authentic singing नहीं कहा जा सकता।
 
-यह module pitch shifting और spectral shaping का उपयोग करता है। यह synthesis pipeline का character-processing चरण है। केवल pitch shift या formant changes से वास्तविक महिला आवाज़, किसी विशिष्ट व्यक्ति की आवाज़ या प्रशिक्षित गायिका जैसा गायन प्रमाणित नहीं होता।
+किसी शैली को supported घोषित करने से पहले उसके rules और exceptions को संगीत-स्रोतों तथा जानकार विशेषज्ञों से सत्यापित करना होगा।
 
-### 5.4 Voice profile analyzer
+## 9. पूर्ण user workflow और runtime व्यवहार
 
-female-voice-profile-analyzer.js local typed-array या AudioBuffer प्रकार के audio input से features निकाल सकता है। इसमें pitch, periodicity, spectral और resonance-संबंधी measurements का आधार है; analysis अवधि सीमित है।
+### 9.1 Application lifecycle
 
-यह feature extraction है, speaker gender/identity verification या voice cloning system नहीं। मौजूदा UI में audio upload/recording control नहीं है; analyzer को application workflow से जोड़ना भविष्य का कार्य है।
+पूर्ण ऐप को वास्तविक runtime states का उपयोग करना चाहिए, उदाहरण के लिए:
 
-### 5.5 Local processing और network dependency
+- initializing — आवश्यक modules और runtime तैयार हो रहे हैं।
+- ready — उपयोगकर्ता का अनुरोधित कार्य शुरू करने की आवश्यकताएँ सत्यापित हैं।
+- busy — text planning या processing चल रही है।
+- playing — audio output चल रहा है।
+- degraded — ऐप खुला है, लेकिन कुछ capabilities उपलब्ध नहीं।
+- cancelling — session सुरक्षित रूप से रोका जा रहा है।
+- completed — पूरा अनुरोधित audio workflow सफलतापूर्वक समाप्त हुआ।
+- failed — उपयोगी error code और recovery जानकारी सहित failure।
+- disposed — audio/runtime resources बंद कर दिए गए हैं।
 
-समीक्षित singing engine और provider source local Web Audio processing पर आधारित हैं। मुख्य synthesis path में बाहरी neural voice API या remote audio generation service का उपयोग नहीं मिला। इसका यह अर्थ नहीं कि पूरी hosted website हर परिस्थिति में offline उपलब्ध है—HTML और runtime assets पहले load होने चाहिए। पूर्ण offline operation का दावा deployed/offline परीक्षण के बाद ही किया जाएगा।
+ये target states हैं; वर्तमान UI में यह पूरा formal state machine लागू होने का दावा नहीं है।
 
-## 6. चलाने और उपयोग करने का तरीका
+### 9.2 Readiness का अर्थ
 
-### 6.1 आवश्यकताएँ
+ऐप को केवल JavaScript module load होने पर ready नहीं कहना चाहिए। Singing action के लिए आवश्यक checks में शामिल होना चाहिए:
 
-- आधुनिक browser जिसमें ES modules और Web Audio API उपलब्ध हों।
-- AudioWorklet समर्थन वांछनीय है; fallback path भी अलग से परीक्षण योग्य होना चाहिए।
-- Repository को स्थानीय रूप से serve करने के लिए Python 3 जैसा static HTTP server।
-- Audio playback के लिए browser की user-gesture और AudioContext अनुमति/नीतियों का पालन।
+- provider module load और registration;
+- आवश्यक Web Audio APIs का support;
+- AudioContext creation/resume और वास्तविक running state;
+- आवश्यक worklet/fallback availability;
+- सही provider capabilities और configuration;
+- संबंधित self-tests तथा runtime preflight।
 
-अभी repository में package.json, npm scripts या औपचारिक build/test command उपलब्ध नहीं है। इसलिए npm install, npm run build या npm test को इस परियोजना के वर्तमान setup का हिस्सा न मानें।
+Application shell उपलब्ध हो सकता है, जबकि singing engine तैयार न हो। UI को इन दोनों स्थितियों का स्पष्ट अंतर दिखाना चाहिए।
 
-### 6.2 Repository प्राप्त करें
+### 9.3 Session और completion contract
+
+Engine, provider, orchestrator और UI को एक ही documented contract मानना चाहिए।
+
+- success तभी जब audio और आवश्यक processing वास्तव में समाप्त हो;
+- cancellation अलग result हो;
+- error structured और actionable हो;
+- timeout और duplicate completion सुरक्षित रूप से संभाले जाएँ;
+- एक पुराने session का result नए session को प्रभावित न करे;
+- सभी terminal paths पर cleanup हो।
+
+मौजूदा code snapshot में यह contract असंगत है; अनुभाग 10 में blocker दर्ज है।
+
+## 10. ज्ञात P1 समस्या और तकनीकी blockers
+
+### P1 — Engine/provider completion-contract mismatch
+
+मौजूदा main code snapshot में:
+
+1. vocal-singing-engine.js के AudioWorklet और oscillator fallback completion paths completeRun() को status ended जैसे result देते हैं।
+2. completeRun() उसी result को resolve करता है; उसमें completed true नहीं जुड़ता।
+3. local-female-singing-provider.js engine result में completed true अपेक्षित करता है।
+4. यह अपेक्षा पूरी न होने पर provider error throw करता है।
+5. text-to-singing-engine.js भी provider result में completed true अपेक्षित करता है।
+
+**संभावित असर:** audio सुनाई देना शुरू हो सकता है, लेकिन provider उसे failed line मान सकता है। UI error दिखा सकती है और multi-line workflow पूरा नहीं हो सकता। इसलिए audible output और application द्वारा successful completion दर्ज करना अलग बातें हैं।
+
+**इसे ठीक करने के लिए:**
+
+- engine/provider/orchestrator के बीच एक canonical result schema तय करें;
+- success, cancellation और error के परिणाम स्पष्ट रखें;
+- AudioWorklet और oscillator fallback दोनों में एक ही contract लागू करें;
+- provider और orchestrator contract regression tests बनाएँ;
+- single-line और multi-line browser tests चलाएँ;
+- repeated activation, cancellation, timeout और disposal जाँचें;
+- README में blocker तभी हटाएँ जब fix और परीक्षण दोनों प्रमाणित हों।
+
+### अन्य gaps
+
+- अलग Sanskrit और Hindi phonology modules।
+- स्वतंत्र raga/taal/style planner।
+- उच्चारण और संगीत का representative corpus।
+- वास्तविक audio graph और playback integration tests।
+- media file size/resource limits।
+- स्पष्ट browser/device support matrix।
+- automated functional CI।
+- listening evaluation और measured quality targets।
+- release smoke tests, diagnostics और rollback process।
+
+## 11. स्थानीय रूप से ऐप चलाना
+
+### 11.1 आवश्यकताएँ
+
+- आधुनिक browser जिसमें JavaScript ES modules और Web Audio API उपलब्ध हों।
+- AudioWorklet support वांछनीय है; fallback path को भी अलग जाँचना चाहिए।
+- Python 3 जैसा static HTTP server।
+- AudioContext को user gesture से resume/start करने की browser अनुमति।
+
+वर्तमान repository में package.json, npm scripts या formal build command नहीं है। इसलिए npm install, npm run build अथवा npm test को मौजूदा setup का हिस्सा न मानें।
+
+### 11.2 Repository clone करें
 
 ~~~bash
 git clone https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing.git
 cd Text-to-Singing
 ~~~
 
-### 6.3 स्थानीय HTTP server शुरू करें
+### 11.3 Local HTTP server चलाएँ
 
 Linux/macOS:
 
@@ -214,261 +412,273 @@ Linux/macOS:
 python3 -m http.server 8000
 ~~~
 
-Windows पर Python launcher उपलब्ध हो तो:
+Windows:
 
 ~~~powershell
 py -m http.server 8000
 ~~~
 
-इसके बाद browser में यह पता खोलें:
+Browser में खोलें:
 
 http://localhost:8000/
 
-ES modules और dynamic imports के लिए local HTTP server का उपयोग करें। केवल file:// से HTML खोलना विश्वसनीय परीक्षण-पद्धति नहीं है।
+ES modules और dynamic imports की विश्वसनीय जाँच के लिए HTTP server उपयोग करें; केवल file:// से खोलना उचित परीक्षण पद्धति नहीं है।
 
-### 6.4 वर्तमान UI का उपयोग
+### 11.4 मौजूदा UI का प्रयोग
 
 1. Sanskrit या हिंदी चुनें।
-2. editor में पाठ लिखें या paste करें।
-3. चाहें तो gallery से फोटो/वीडियो चुनें। यह केवल दृश्य preview के लिए है।
+2. Text editor में समर्थित देवनागरी पाठ लिखें या paste करें।
+3. चाहें तो gallery से फोटो/वीडियो चुनें; यह केवल visual preview है।
 4. “फुल स्क्रीन + गायन” दबाएँ।
-5. UI provider readiness जाँचेगा। Engine/provider उपलब्ध न हो तो error/status संदेश दिखना चाहिए।
-6. चल रहे immersive display से बाहर आने के लिए Escape या display पर tap करें।
+5. UI provider readiness की जाँच करता है। आवश्यक provider/engine उपलब्ध न हो तो status/error दिखना चाहिए।
+6. Immersive session से बाहर आने या cancellation के लिए Escape या display पर tap करें।
 
-**महत्वपूर्ण:** वर्तमान code snapshot में completion-contract mismatch के कारण provider audio engine के परिणाम को असफल मान सकता है। इसलिए यह निर्देश मौजूदा UI का तरीका बताता है, सफल गायन की गारंटी नहीं। विश्वसनीय उपयोग के लिए पहले अनुभाग 8 का blocker ठीक होना चाहिए।
+**सीमा:** P1 completion-contract mismatch के कारण audio audible होने पर भी provider line को failed मान सकता है। इसलिए यह वर्तमान UI का प्रयोग-विवरण है, सफल गायन की गारंटी नहीं।
 
-## 7. संगीत और गायन संबंधी सीमाएँ
+## 12. वर्तमान परीक्षण व्यवस्था और गुणवत्ता सत्यापन
 
-मौजूदा engine में fixed आठ-step pitch pattern का default आधार है। इसे स्वतंत्र राग प्रणाली नहीं माना जा सकता।
+### 12.1 मौजूदा परीक्षण स्थिति
 
-अभी निम्न क्षमताओं को पूर्ण/प्रमाणित घोषित नहीं किया गया है:
+- Engine modules में self-test functions मौजूद हैं।
+- Local provider import के समय मुख्य vocal singing engine self-test चलाता है; उसके विफल होने पर provider registration रोक दी जाती है।
+- Main engine का self-test voice-profile analyzer self-test भी invoke करता है।
+- Vocal-tract और voice-character modules में भी self-test functions हैं; उनकी मौजूदगी अपने-आप उनके runtime में चलने का प्रमाण नहीं।
+- कुछ self-tests numerical/source-level checks हैं, वास्तविक browser audio graph या perceptual singing quality का पूर्ण प्रमाण नहीं।
+- Waveguide connection से संबंधित एक source-level test helper के hard-coded true पर निर्भर है; इसे वास्तविक graph/connection test से बदलना चाहिए।
+- Repository में package.json, dedicated automated functional-test suite या tracked custom CI test workflow नहीं मिला।
+- GitHub Pages का dynamic deployment workflow मौजूद रहा है, लेकिन वह functional audio test suite नहीं है।
+- इस README audit/update के समय वास्तविक browser playback या listening test नहीं चलाया गया।
 
-- सभी रागों का शुद्ध चलन, पकड़ और न्यास।
-- श्रुति-स्तर पर सूक्ष्म pitch control।
-- राग-विशिष्ट मींड, गमक, खटका, मुरकी और अन्य अलंकार।
-- स्वतंत्र ताल, लय और छंद engine।
-- रचना/पंक्ति के अर्थ पर आधारित भाव, stress और phrase shaping।
-- संस्कृत वैदिक पाठ, भजन, सामान्य हिंदी, खयाल और अन्य शैलियों के अलग performance rules।
-- वाद्य-संगत या पूर्ण संगीत arrangement।
+### 12.2 आवश्यक test layers
 
-संगीत नियमों को परंपरा और शैली के अनुसार अलग modules में विकसित करना होगा। केवल किसी राग का नाम चुनने देना, उस राग का सही गायन सिद्ध नहीं करता।
-
-## 8. ज्ञात महत्वपूर्ण समस्या और प्राथमिकता
-
-### P1 — Engine/provider completion contract mismatch
-
-वर्तमान main code snapshot में यह integration समस्या पाई गई:
-
-1. vocal-singing-engine.js के AudioWorklet natural-completion path और oscillator fallback path completeRun() को status ended जैसे परिणाम देते हैं।
-2. completeRun() उसी result object को resolve करता है; उसमें completed: true नहीं जोड़ा जाता।
-3. local-female-singing-provider.js singingEngine.sing() का परिणाम मिलने के बाद result.completed === true अपेक्षित करता है।
-4. यह अपेक्षा पूरी न होने पर provider error throw करता है।
-5. text-to-singing-engine.js भी provider result में completed === true अपेक्षित करता है।
-
-**उपयोगकर्ता पर संभावित प्रभाव:** audio शुरू होकर सुनाई दे सकता है, फिर भी provider पंक्ति को failure मान सकता है। परिणामस्वरूप UI error दिखा सकती है और multi-line session पूरा नहीं हो सकता। इसलिए “ध्वनि सुनाई दी” और “ऐप ने पंक्ति सफलतापूर्वक पूरी दर्ज की”—दो अलग बातें हैं।
-
-**प्राथमिक सुधार कार्य:**
-
-- Engine, provider और orchestrator के लिए एक स्पष्ट result schema तय करना।
-- सफल completion, cancellation और error के अलग-अलग परिणाम निर्धारित करना।
-- AudioWorklet और oscillator fallback दोनों paths में वही schema लागू करना।
-- Provider और orchestrator के बीच contract regression tests जोड़ना।
-- Single-line और multi-line browser tests चलाना।
-- Cancellation, repeated click, error और disposal cases सत्यापित करना।
-
-जब तक यह P1 समस्या ठीक और वास्तविक browser में सत्यापित नहीं होती, application को पूर्णतः विश्वसनीय घोषित न करें।
-
-### अन्य engineering gaps
-
-- Sanskrit और Hindi के अलग language pipelines एवं linguistic test corpora।
-- स्वतंत्र musical planner तथा raga/taal/style rules।
-- Startup, readiness और वास्तविक AudioContext health का अधिक कठोर सत्यापन।
-- Media file size limits और अधिक मजबूत resource handling।
-- Browser/device compatibility matrix।
-- Automated functional और browser test suite।
-- Listening evaluation तथा गुणवत्ता का मापन।
-- Release, monitoring और rollback की स्पष्ट व्यवस्था।
-
-## 9. परीक्षण और गुणवत्ता सत्यापन
-
-### 9.1 वर्तमान परीक्षण स्थिति
-
-- Engine modules में self-test functions हैं; provider module import के समय मुख्य singing engine self-test चलाता है और उसके विफल होने पर provider registration रोकता है।
-- Vocal-tract और voice-profile modules में भी अपने self-test checks हैं।
-- कुछ self-tests numerical properties और source-level contracts जाँचते हैं। वे वास्तविक browser audio playback, सुनने की गुणवत्ता या हर module के live audio graph की पूर्ण पुष्टि नहीं करते।
-- एक source-level check waveguide connection के लिए helper के hard-coded true परिणाम पर निर्भर है; इसे वास्तविक graph/connection test से बदलना आवश्यक है।
-- Repository में package.json, dedicated automated functional-test suite या tracked CI test workflow नहीं मिला।
-- Documentation commit के समय कोई browser playback या listening test इस README परिवर्तन के हिस्से के रूप में नहीं चलाया गया।
-
-### 9.2 आवश्यक परीक्षण स्तर
-
-| परीक्षण | क्या सत्यापित करना है |
+| Test layer | आवश्यक प्रमाण |
 |---|---|
-| Unit tests | tokenizer, phonetic rules, duration, acoustic profiles और DSP parameters |
-| Contract tests | engine/provider/orchestrator result schema और state transitions |
-| Integration tests | single-line और multi-line synthesis, cancellation तथा fallback |
-| Browser tests | AudioContext, AudioWorklet, playback, UI readiness और error recovery |
-| Linguistic review | वास्तविक शब्द, वाक्य, उच्चारण और भाषा-विशिष्ट अपवाद |
-| Musicological review | राग/ताल/शैली के नियम और उनकी सीमाएँ |
-| Listening tests | प्राकृतिकता, स्पष्टता, स्थिरता, भाव और शैली-संगति |
-| Performance tests | startup, first audible output, CPU, memory, long text और audio continuity |
-| Release tests | deployed origin, assets, cache, accessibility, privacy और recovery |
+| Unit | tokenizer, phonetic rules, vowel profiles, DSP bounds और duration planning |
+| Contract | engine/provider/orchestrator result shape, error semantics और session state |
+| Integration | single-line, multi-line, cancellation, timeout और fallback |
+| Browser | AudioContext, AudioWorklet, audio playback, UI readiness और recovery |
+| Linguistic | वास्तविक शब्द, वाक्य, भाषा-विशिष्ट नियम और exceptions |
+| Musicological | raga/taal/style rules और विशेषज्ञ समीक्षा |
+| Listening | pronunciation, stability, naturalness, expression और style fidelity |
+| Performance | startup, first audible output, latency, CPU, memory और long text |
+| Release | deployed origin, asset loading, cache, accessibility, privacy और rollback readiness |
 
-### 9.3 गुणवत्ता संबंधी दावों का नियम
+### 12.3 Manual smoke-test checklist
 
-- Self-test पास होना human-quality singing का प्रमाण नहीं है।
-- Static-site build पास होना audio engine का प्रमाण नहीं है।
-- Browser में page खुलना successful playback का प्रमाण नहीं है।
-- एक भाषा या एक sample पर अच्छा परिणाम universal support का प्रमाण नहीं है।
-- हर घोषित capability के साथ उसके परीक्षण और सीमाएँ दर्ज होनी चाहिए।
+हर browser validation में कम-से-कम जाँचें:
 
-## 10. सुरक्षा, गोपनीयता और content rights
+- [ ] पेज और सभी आवश्यक modules load हों।
+- [ ] Sanskrit/Hindi selection सही काम करे।
+- [ ] खाली और invalid text पर उचित message मिले।
+- [ ] समर्थित text का मूल रूप सुरक्षित रहे।
+- [ ] एक-पंक्ति audio का वास्तविक playback हो।
+- [ ] कई पंक्तियाँ सही क्रम में पूरी हों।
+- [ ] completion केवल वास्तविक समाप्ति के बाद दिखे।
+- [ ] cancellation के बाद audio रुक जाए और UI सही state में लौटे।
+- [ ] unsupported AudioWorklet पर fallback सही हो।
+- [ ] import/provider/audio failure पर actionable error दिखे।
+- [ ] repeated click या नया session पुराने session को corrupt न करे।
+- [ ] fullscreen exit, page navigation और media cleanup सुरक्षित हों।
 
-- User text, recordings, voice profiles और generated audio को संवेदनशील data समझें।
-- बिना स्पष्ट अनुमति user content को किसी remote service पर न भेजें।
-- किसी वास्तविक व्यक्ति की पहचान योग्य voice imitation के लिए आवश्यक अधिकार और सूचित सहमति होना जरूरी है।
-- Private recordings या voice profiles को Git commits, logs, screenshots या public test fixtures में न डालें।
-- Audio samples, datasets, fonts, lyrics और model assets की license/provenance जाँचें।
-- User-provided media के लिए file type, file size और resource cleanup नियम लागू करें।
-- Logs में raw text, recordings, tokens या निजी जानकारी न रखें।
-- Source-level inspection संपूर्ण security audit या penetration test का विकल्प नहीं है।
+ये भविष्य के validation steps हैं; checklist में होना इनके पहले से pass होने का प्रमाण नहीं है।
 
-## 11. विकास के लिए प्राथमिक रोडमैप
+### 12.4 रिपोर्टिंग का नियम
 
-### चरण 1 — End-to-end reliability
+हर validation report में exact command/procedure, browser/device, result और skipped paths लिखें। Build success, deployment success, module self-test और listening evaluation को अलग-अलग report करें।
 
-- P1 completion-contract mismatch ठीक करना।
-- Engine/provider/orchestrator के लिए एक versioned result contract।
-- Startup, provider readiness और AudioContext state जाँचना।
-- Single-line, multi-line, cancellation और failure recovery tests।
-- UI में वास्तविक readiness, progress, completion और errors।
+## 13. सुरक्षा, privacy, consent और content rights
 
-**इस चरण की स्वीकृति:** समर्थित browser में पाठ देने से लेकर वास्तविक audio completion तक पूरा workflow विश्वसनीय रूप से सफल हो।
+- User text, voice recordings, voice profiles और generated audio को संभावित संवेदनशील डेटा मानें।
+- बिना स्पष्ट सूचित अनुमति user content को remote service पर न भेजें।
+- किसी वास्तविक व्यक्ति की पहचान योग्य voice imitation के लिए आवश्यक अधिकार और उस व्यक्ति की informed consent होनी चाहिए।
+- Private recordings को commits, logs, screenshots और public test fixtures में न रखें।
+- Audio samples, datasets, lyrics, fonts और model assets की license/provenance जाँचें।
+- User-provided files के type और size को validate करें।
+- Object URLs, audio nodes, listeners और buffers को terminal state पर release करें।
+- Diagnostics में raw user text, recordings, voice profiles, generated audio और access tokens log न करें।
+- Source-level inspection को penetration test या संपूर्ण security audit का विकल्प न मानें।
 
-### चरण 2 — भाषा और उच्चारण engine
+समीक्षित UI में text rendering के लिए textContent का उपयोग दिखा और निरीक्षित files में eval/direct innerHTML usage नहीं मिला। यह सीमित source-level observation है, संपूर्ण security certification नहीं।
 
-- Sanskrit और Hindi के पृथक phonetic rules।
-- Syllabification, vowel length, conjuncts, aspiration, schwa, sandhi और prosody।
-- Source-grounded language specifications।
-- वास्तविक शब्दों/वाक्यों और exceptions का regression corpus।
+## 14. Performance, accessibility और compatibility
 
-**स्वीकृति:** घोषित भाषा के प्रतिनिधि corpus पर उच्चारण का विशेषज्ञ review और repeatable test results।
+### 14.1 Performance
 
-### चरण 3 — Musical intelligence
+इन metrics को वास्तविक baseline के साथ मापें:
 
-- Swara/shruti modelling।
-- Raga-specific chalan, pakad, nyas और phrase planning।
-- Taal, laya, chhanda और composition-aware timing।
-- अलग गायन शैलियों के rules और exceptions।
+- application startup time;
+- provider readiness time;
+- first audible output तक का समय;
+- per-line और full-session processing latency;
+- CPU और memory use;
+- audio continuity, clipping और dropout;
+- long text और repeated session behavior।
 
-**स्वीकृति:** केवल नाम-आधारित preset नहीं, बल्कि विशेषज्ञों द्वारा जाँचा गया संगीतात्मक व्यवहार।
+अनुमानित या मनमाने performance claims न करें। Targets उपयोगकर्ता की जरूरत और मापे गए baseline से तय हों।
 
-### चरण 4 — Vocal physiology और expressive synthesis
+### 14.2 Accessibility
 
-- Breath/phonation/vocal-fold source dynamics।
-- Vocal-tract articulation और time-varying resonance।
-- Register transition, vibrato और phrase-level expression।
-- वैज्ञानिक references और acoustic measurements के आधार पर model validation।
+- सभी controls keyboard से accessible हों।
+- Focus order और visible focus स्पष्ट हो।
+- Screen readers के लिए control names और status updates उपलब्ध हों।
+- Contrast, text scaling, touch targets और responsive layouts जाँचे जाएँ।
+- Long-running action के दौरान progress और cancel स्थिति समझ में आए।
+- चुनी भाषा और प्रदर्शित current line के language metadata में संगति हो।
 
-**स्वीकृति:** signal-level stability के साथ structured listening evaluation में स्पष्ट सुधार।
+### 14.3 Browser support
 
-### चरण 5 — Voice profile workflow
+अभी repository में official browser/device support matrix प्रकाशित नहीं है। किसी browser या device को supported घोषित करने से पहले उस पर वास्तविक playback, fallback और cancellation परीक्षण करना होगा। Android Chrome का listening test PR #1 के विवरण में शेष बताया गया था।
 
-- उपयोगकर्ता की सूचित सहमति से local recording/import workflow।
-- Profile preview, validation और deletion।
-- Profile को identity/gender classifier न बनाना।
-- अनुमत voice data से ही personalization।
+## 15. Deployment, release और संचालन
 
-**स्वीकृति:** privacy, consent, data lifecycle और उपयोगकर्ता नियंत्रण सत्यापित हों।
+वर्तमान repository static browser application के रूप में structured है। Root listing में package.json तथा tracked .github/workflows directory नहीं मिली। GitHub Pages dynamic build-and-deployment workflow का historical run उपलब्ध है।
 
-### चरण 6 — Product quality और release
-
-- Automated unit, integration और browser tests।
-- स्पष्ट supported browser/device matrix।
-- Responsive और accessible UI।
-- Performance baselines और release targets।
-- Deployment smoke test, rollback प्रक्रिया और स्पष्ट release notes।
-
-**स्वीकृति:** पूरा deployed user workflow, documented support matrix और release gates सफल हों।
-
-## 12. योगदान और कोड बदलने का तरीका
-
-इस repository में कोड या architecture बदलने से पहले AGENTS.md पढ़ना अनिवार्य है। उसमें 23 अनुभागों में project mission, pre-change checks, architecture, phonetic correctness, musicology, audio lifecycle, testing, privacy, runtime readiness, data contracts, deployment और maintenance के नियम हैं।
-
-योगदान का सामान्य क्रम:
-
-1. मौजूदा branch, commit, file state और लागू निर्देश जाँचें।
-2. जिस user problem को हल करना है और acceptance criteria क्या हैं, उन्हें स्पष्ट करें।
-3. संबंधित modules, callers, dependencies और tests पढ़ें।
-4. सबसे छोटा coherent implementation करें।
-5. focused tests और आवश्यक integration/browser checks चलाएँ।
-6. अंतिम diff और documentation जाँचें।
-7. Commit में बदलाव और validation की वास्तविक स्थिति साफ़ लिखें।
-
-बिना आवश्यकता नई dependency, service, backend, analytics या remote API न जोड़ें। बड़े या जोखिमपूर्ण code changes के लिए focused feature branch और review योग्य change set को प्राथमिकता दें।
-
-## 13. Deployment और संचालन
-
-यह repository वर्तमान में static browser application के रूप में संरचित है। package.json या repository में tracked custom build workflow उपलब्ध नहीं है। GitHub Pages का dynamic build-and-deployment run उपलब्ध रहा है, लेकिन उसे functional audio validation न समझें।
-
-28 दिसंबर 2026 को run #27 ने source commit 151d5d8d9dd8901efdab5db9907b65acdfd176b2 के लिए Pages build/deployment सफल दिखाया था:
+28 दिसंबर 2026 के run #27 ने source commit 151d5d8d9dd8901efdab5db9907b65acdfd176b2 के लिए build/deployment success दिखाया था:
 
 [GitHub Pages deployment run #27](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52295485718)
 
-यह ऐतिहासिक deployment result है—यह वर्तमान code की browser playback सफलता, uptime, monitoring या production support का प्रमाण नहीं है।
+यह ऐतिहासिक Pages deployment सफलता है; इससे वर्तमान browser playback, singing quality, uptime, monitoring या production support प्रमाणित नहीं होता।
 
-हर महत्वपूर्ण release के बाद:
-- deployed version/commit सत्यापित करें;
-- module और asset loading जाँचें;
-- वास्तविक browser पर गायन workflow चलाएँ;
-- critical regression होने पर feature disable या rollback करें;
-- केवल उपलब्ध प्रमाण के आधार पर deployment/uptime claims करें।
+### 15.1 Release से पहले अनिवार्य checks
 
-## 14. वर्तमान repository और project status
+- [ ] सभी आवश्यक modules और assets सही load हों।
+- [ ] Deployed code intended commit/version से मेल खाता हो।
+- [ ] Provider registration और runtime readiness सत्यापित हों।
+- [ ] Single-line और multi-line playback deployed origin पर सफल हों।
+- [ ] Cancellation तथा error recovery काम करें।
+- [ ] Browser/device support matrix पर tests पूरे हों।
+- [ ] Pronunciation और musicological review हो।
+- [ ] Listening quality claims के लिए evidence हो।
+- [ ] Accessibility, privacy और security review पूरा हो।
+- [ ] Known limitations और release notes प्रकाशित हों।
+- [ ] Rollback path स्पष्ट हो।
 
-| विषय | स्थिति |
+जब कोई gate पूरा नहीं है, release या feature को experimental कहना चाहिए। Monitoring, uptime और incident response की सुविधा तभी घोषित करें जब वह वास्तव में स्थापित हो।
+
+## 16. विकास का चरणबद्ध roadmap
+
+### चरण 1 — Core reliability
+
+- P1 completion-contract mismatch ठीक करना।
+- एक documented engine/provider/orchestrator contract लागू करना।
+- वास्तविक AudioContext readiness तथा provider status सत्यापित करना।
+- Single-line और multi-line browser tests।
+- Cancellation, timeout और fallback regression tests।
+
+**Acceptance:** समर्थित browser में input से actual audio completion तक पूरा workflow सफल और repeatable हो।
+
+### चरण 2 — Language-specific pronunciation
+
+- Sanskrit और Hindi के पृथक linguistic modules।
+- syllabification, vowel length, aspiration, conjuncts, schwa, sandhi और prosody।
+- source-grounded pronunciation rules और exception handling।
+- वास्तविक शब्द/वाक्य regression corpus।
+
+**Acceptance:** घोषित भाषा के representative corpus पर repeatable tests और विशेषज्ञ pronunciation review।
+
+### चरण 3 — Musical intelligence
+
+- swara और shruti model।
+- raga-specific chalan, pakad, nyas और melodic phrase planning।
+- taal, laya और chhanda handling।
+- composition और style-specific ornamentation।
+
+**Acceptance:** केवल raga-label/preset नहीं; विशेषज्ञों द्वारा सत्यापित संगीतात्मक output।
+
+### चरण 4 — Vocal physiology और expressive synthesis
+
+- glottal source और breath/phonation dynamics।
+- vocal tract articulation और time-varying resonance।
+- register transition, vibrato और phrase expression।
+- acoustic/physiological reference के आधार पर model evaluation।
+
+**Acceptance:** numerical stability के साथ blind/structured listening evaluation में मापा हुआ सुधार।
+
+### चरण 5 — Voice profile और personalization
+
+- user-consented local recording/import workflow।
+- profile quality checks, preview और deletion।
+- identity/gender inference से बचाव।
+- user-controlled personalization और privacy safeguards।
+
+**Acceptance:** consent, rights, lifecycle और deletion behavior सत्यापित हों।
+
+### चरण 6 — Product completeness और release
+
+- automated unit, contract, integration और browser tests।
+- प्रकाशित supported-browser/device matrix।
+- accessible और responsive user experience।
+- performance baselines, security review और deployed smoke testing।
+- release versioning, rollback और maintenance process।
+
+**Acceptance:** पूरा deployed user journey, release gates और support documentation प्रमाणित हों।
+
+## 17. योगदान और code-change प्रक्रिया
+
+Code या architecture बदलने से पहले AGENTS.md पढ़ना आवश्यक है। इसमें 23 sections में project mission, pre-change checks, architecture, phonetic correctness, musicology, audio lifecycle, testing, privacy, runtime readiness, data contracts, deployment और maintenance rules दिए गए हैं।
+
+सामान्य प्रक्रिया:
+
+1. लागू AGENTS.md निर्देश और README पढ़ें।
+2. branch, HEAD, file state और existing diff जाँचें।
+3. user problem और observable acceptance criteria तय करें।
+4. target modules, callers, dependencies और existing tests पढ़ें।
+5. smallest coherent implementation करें।
+6. focused tests तथा आवश्यक integration/browser checks चलाएँ।
+7. अंतिम diff, security implications और documentation review करें।
+8. commit में बदलाव तथा वास्तव में किए गए validation का विवरण दें।
+
+बिना आवश्यकता dependencies, backend, accounts, analytics, remote APIs या generated assets न जोड़ें। बड़े या risky code changes के लिए focused branch और review योग्य commits प्राथमिकता हों।
+
+## 18. Repository status, limitations और license
+
+### 18.1 Snapshot status
+
+| विषय | निरीक्षण की स्थिति |
 |---|---|
 | Default branch | main |
-| मुख्य application | index.html |
-| Core language | JavaScript और browser Web APIs |
-| UI में भाषाएँ | Sanskrit और Hindi |
-| Audio processing | Local Web Audio DSP |
-| Package manager manifest | package.json मौजूद नहीं |
-| Automated functional CI | audit में नहीं मिला |
-| Official browser/device support matrix | अभी प्रकाशित नहीं |
-| Raga/taal-complete engine | अभी उपलब्ध नहीं |
-| Audio file upload UI | अभी उपलब्ध नहीं |
-| वर्तमान प्रमुख blocker | Engine/provider completion contract mismatch |
-| Release status | Experimental / research prototype |
+| मुख्य UI | index.html |
+| Runtime | JavaScript और browser Web APIs |
+| UI language choices | Sanskrit और Hindi |
+| Audio path | Local Web Audio DSP |
+| Package manifest | package.json नहीं मिला |
+| Tracked custom test workflow | audit में नहीं मिला |
+| Automated functional suite | audit में नहीं मिली |
+| Browser/device support matrix | प्रकाशित नहीं |
+| Complete raga/taal engine | उपलब्ध नहीं |
+| Audio upload UI | उपलब्ध नहीं |
+| Audio export workflow | उपलब्ध होने की पुष्टि नहीं |
+| Main blocker | Engine/provider completion-contract mismatch |
+| Release classification | Experimental / research prototype |
 
-### Open pull request
+### 18.2 Open Pull Request
 
-[Pull Request #1](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/pull/1) audit के समय open और draft थी। इसमें adaptive harmonic-noise vocal-source DSP से संबंधित बदलाव प्रस्तावित थे। यह main में merge नहीं थी और उसके विवरण में CI तथा Android Chrome listening validation को शेष बताया गया था। इस PR के बदलावों को वर्तमान main की उपलब्ध सुविधा न मानें।
+[Pull Request #1](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/pull/1) audit snapshot में open और draft थी। इसमें adaptive harmonic-noise vocal-source DSP से संबंधित बदलाव प्रस्तावित थे। यह main में merge नहीं थी। PR विवरण में CI और Android Chrome listening validation को शेष बताया गया था। अतः उस PR के बदलावों को वर्तमान main की सुविधा न मानें।
 
-### License
+### 18.3 License
 
-Repository snapshot में कोई स्पष्ट LICENSE file या प्रकाशित license metadata नहीं मिला। इसलिए पुनर्वितरण, commercial use या third-party सामग्री शामिल करने से पहले repository owner से license/अनुमति स्पष्ट करें।
+Audit snapshot में स्पष्ट LICENSE file या प्रकाशित repository license metadata नहीं मिला। इसलिए code के reuse, redistribution और commercial use के अधिकार स्वतः मानकर न चलें। योगदान या वितरण से पहले repository owner से license/अनुमति स्पष्ट करें।
 
-## 15. उपयोगी repository links
+## 19. उपयोगी links
 
-- [Repository](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing)
-- [AGENTS.md — विकास नियम](AGENTS.md)
-- [मुख्य UI — index.html](index.html)
+- [GitHub Repository](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing)
+- [AGENTS.md — विकास और engineering नियम](AGENTS.md)
+- [मुख्य UI](index.html)
 - [Vocal Singing Engine](assets/js/engines/vocal-singing-engine.js)
 - [Text-to-Singing Orchestrator](assets/js/engines/text-to-singing-engine.js)
 - [Local Singing Provider](assets/js/engines/local-female-singing-provider.js)
 - [Vocal Tract Engine](assets/js/engines/female-vocal-tract-engine.js)
 - [Voice Character Engine](assets/js/engines/female-voice-character-engine.js)
 - [Voice Profile Analyzer](assets/js/engines/female-voice-profile-analyzer.js)
-- [Issues](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/issues)
+- [GitHub Issues](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/issues)
 - [Pull Requests](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/pulls)
 
 ---
 
 ## अंतिम दृष्टि
 
-Text-to-Singing का लक्ष्य केवल ऐसा software बनाना नहीं है जो पाठ को किसी ध्वनि में बदल दे। लक्ष्य ऐसी डिजिटल गायन प्रणाली विकसित करना है जो भाषा को समझे, संगीत के नियमों का सम्मान करे, स्वर-तंत्र की प्रक्रिया का मॉडल बनाए, अभिव्यक्ति के साथ गायन करे और वास्तविक उपयोग में भरोसेमंद रहे।
+Text-to-Singing का लक्ष्य ऐसा डिजिटल गायन तंत्र बनाना है जो केवल ध्वनि न निकाले, बल्कि भाषा को समझे, उच्चारण का सम्मान करे, संगीत के नियमों का पालन करे, स्वर-तंत्र की प्रक्रिया का वैज्ञानिक मॉडल बनाए और उपयोगकर्ता को वास्तविक तथा भरोसेमंद गायन अनुभव दे।
 
-**पहली प्राथमिकता अधिक features जोड़ना नहीं, बल्कि मौजूदा मुख्य गायन workflow को पूरी तरह सही और विश्वसनीय बनाना है।** उसके बाद भाषा, संगीत, स्वर-शरीर-विज्ञान और प्राकृतिकता की क्षमताएँ क्रमिक रूप से विकसित और प्रमाणित की जाएँगी।
+**पहली प्राथमिकता अधिक features जोड़ना नहीं, बल्कि मौजूदा मुख्य workflow को पूरी तरह कार्यशील और विश्वसनीय बनाना है।** उसके बाद भाषा, संगीत, स्वर-शरीर-विज्ञान, प्राकृतिकता, personalization और release quality को चरणबद्ध रूप से विकसित और प्रमाणित किया जाएगा।
 
-**Audit reference:** repository/app source audit, 28 दिसंबर 2026; code snapshot commit 151d5d8d9dd8901efdab5db9907b65acdfd176b2। README को वर्तमान documentation commit 95181cdcaa812dd3bdce38bd499aae8ef8edc53c के संदर्भ में लिखा गया है। Code में बदलाव होने पर यहाँ लिखी technical स्थिति, limitations, test status और known issues का पुनः सत्यापन करें।
+**Audit reference:** repository/app source audit, 28 दिसंबर 2026; code snapshot commit 151d5d8d9dd8901efdab5db9907b65acdfd176b2। README audit/update के समय मुख्य documentation HEAD fef151c5f4d89957d7e4d5cfa5d2a2812d11c1fe था; संबंधित engine/UI source files का code snapshot अपरिवर्तित मिला। Code में बदलाव होने पर implementation status, known issues, commands, tests और links का पुनः सत्यापन करें।
