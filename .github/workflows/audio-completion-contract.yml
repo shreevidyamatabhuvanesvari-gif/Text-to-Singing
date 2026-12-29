@@ -5,6 +5,7 @@ name: Audio Completion and Browser Validation
     branches:
       - main
       - fix/audio-completion-contract-20261228
+      - docs/locked-sanskrit-hindi-scope-20261229
   pull_request:
     branches:
       - main
@@ -24,6 +25,8 @@ jobs:
           node-version: 22
       - name: Run contract regression tests
         run: npm run test:contract
+      - name: Run locked scope regression tests
+        run: npm run test:scope
 
   browser-audio-validation:
     runs-on: ubuntu-latest
