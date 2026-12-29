@@ -121,8 +121,8 @@ async function startAndWaitForAudio(page, text) {
   }, null, { timeout: 20000 });
 }
 
-async function completeMultiLineSinging(page) {
-  await startAndWaitForAudio(page, SHORT_TEXT);
+async function completeMultiLineSinging(page, text = SHORT_TEXT) {
+  await startAndWaitForAudio(page, text);
   await expect(page.locator("#statusMessage")).toHaveText(COMPLETION_MESSAGE, { timeout: 30000 });
   const result = await page.evaluate(() => ({
     statusText: document.querySelector("#statusMessage").textContent,
@@ -201,7 +201,7 @@ test("Hindi pronunciation path renders non-silent multi-line audio and reports c
   await waitForProvider(page);
   await page.locator("#langHindi").click();
   await expect(page.locator("#langHindi")).toHaveAttribute("aria-pressed", "true");
-  const result = await completeMultiLineSinging(page);
+  const result = await completeMultiLineSinging(page, "कमल खिला है।\nसुनहरी धूप आई।");
   expect(result.orchestrator.providerRegistered).toBe(true);
   expect(result.provider.engine.audioContextState).toBe("running");
   expect(result.audioMeter.nonSilentFrames).toBeGreaterThan(0);
