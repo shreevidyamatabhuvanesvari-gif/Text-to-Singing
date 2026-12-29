@@ -356,7 +356,7 @@ For each language:
 - record expert review and unresolved cases;
 - do not advertise a language/style until its corpus and end-to-end tests meet predeclared acceptance criteria.
 
-Adding a new script or language requires its own adapter, corpus, tests, and support statement; it must not silently inherit Sanskrit or Hindi rules.
+No third language or language-specific script may be added. Within the locked Sanskrit/Hindi scope, each distinct Vedic notation/recitation system, raga, or singing tradition requires its own specification, corpus, tests, and support statement.
 
 ### 24.4 Gate 2 — Prosody and music-planning engine
 
