@@ -1,4 +1,4 @@
-import { analyzeSanskritText } from "./sanskrit-pronunciation-engine.js?v=20261229-01";
+import { analyzeSanskritText } from "./sanskrit-pronunciation-engine.js?v=20261229-02";
 import { createFemaleVocalTractEngine, getFemaleVocalTractAreaProfile } from "./female-vocal-tract-engine.js";
 import { createFemaleVoiceCharacterEngine } from "./female-voice-character-engine.js";
 import {
