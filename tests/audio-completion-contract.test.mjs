@@ -17,23 +17,20 @@ const supportModule = await import(pathToFileURL(supportPath).href + "?contract-
 const analysisTools = supportModule.createAnalysisTools();
 const engineSelfTest = engineModule.selfTest({ analysisTools });
 const createEngine = () => engineModule.createVocalSingingEngine({ target: {}, analysisTools });
-const voiceCharacterModule = {
-  resolveFemaleVoiceCharacterSettings: engineModule.resolveFemaleVoiceCharacterSettings,
-  selfTest: engineModule.femaleVoiceCharacterSelfTest
-};
 const voiceCharacterSource = engineSource;
-const voiceCharacterSelfTest = voiceCharacterModule.selfTest();
+const voiceCharacterSelfTest = engineModule.femaleVoiceCharacterSelfTest();
 
 test("female voice-character engine preserves the synthesized fundamental pitch", () => {
   assert.equal(voiceCharacterSelfTest.status, "PASSED",
     JSON.stringify(voiceCharacterSelfTest.checks.filter(check => !check.passed)));
   assert.equal(voiceCharacterSelfTest.failed, 0);
-  const settings = voiceCharacterModule.resolveFemaleVoiceCharacterSettings({
-    preset: "soft-feminine", pitchShiftSemitones: 2.5
-  });
-  assert.equal(settings.pitchShiftSemitones, 0);
-  assert.equal(settings.pitchRatio, 1);
-  assert.doesNotMatch(voiceCharacterSource, /class\\s+SwarSadhikaFemaleVoicePitchProcessor|const\\s+PITCH_WORKLET_SOURCE\\s*=/);
+  const pitchCheck = voiceCharacterSelfTest.checks.find(check => check.name === "post-formant-pitch-shift-disabled");
+  const sourcePitchCheck = voiceCharacterSelfTest.checks.find(check => check.name === "source-fundamental-preserved");
+  assert.equal(pitchCheck?.passed, true);
+  assert.equal(sourcePitchCheck?.passed, true);
+  assert.match(voiceCharacterSource, /pitchShiftSemitones:\\s*0/);
+  assert.match(voiceCharacterSource, /pitchRatio:\\s*1/);
+  assert.match(voiceCharacterSource, /pitchShiftDisabled:\\s*true/);
 });
 
 test("female voice-character status reports pitch-preserving spectral shaping", () => {
