@@ -1,5 +1,6 @@
 import { analyzeSanskritText } from "./sanskrit-pronunciation-engine.js?v=20261229-02";
 import { analyzeHindiText } from "./hindi-pronunciation-engine.js?v=20261229-01";
+import { planHindustaniMusic } from "./hindustani-music-planner.js";
 import { createFemaleVocalTractEngine, getFemaleVocalTractAreaProfile } from "./female-vocal-tract-engine.js";
 import { createFemaleVoiceCharacterEngine } from "./female-voice-character-engine.js";
 import {
@@ -486,7 +487,7 @@ export function createVocalSingingEngine(options = {}) {
       error.code = "SANSKRIT_UNSUPPORTED_INPUT";
       throw error;
     }
-    if (sanskritAnalysis && sanskritAnalysis.diagnostics.some(item => item.code === "VEDIC_PROFILE_REQUIRED")) {
+    if (sanskritAnalysis && sanskritAnalysis.diagnostics.some(item => item.code && item.code.startsWith("VEDIC_"))) {
       const error = new Error("वैदिक स्वर-चिह्न पहचाने गए हैं, लेकिन संबंधित पाठ-परंपरा का गायन प्रोफ़ाइल अभी उपलब्ध नहीं है।");
       error.code = "VEDIC_PROFILE_NOT_IMPLEMENTED";
       throw error;
@@ -499,6 +500,16 @@ export function createVocalSingingEngine(options = {}) {
           ? { type: "pause", duration: event.reason === "double-danda" ? 0.82 : event.reason === "danda" ? 0.55 : event.reason === "sentence" ? 0.55 : event.reason === "line" ? 0.26 : event.reason === "word" ? 0.13 : 0.24, reason: event.reason }
           : { type: "syllable", onset: event.onset, vowel: event.vowel, consonantOnly: event.consonantOnly, nasal: event.nasal, visarga: event.visarga, source: event.source, vowelLength: event.vowelLength, vedicMarks: event.vedicMarks })
       : tokenizeSanskritForSinging(text);
+    const tempo = safeNumber(inputOptions.tempo, 1, 0.55, 1.7);
+    const musicPlan = inputOptions.language === "hi"
+      ? planHindustaniMusic(events, {
+          raga: inputOptions.raga || "yaman",
+          tala: inputOptions.tala || "teentaal",
+          tempo,
+          baseMatras: 1
+        })
+      : null;
+    const scheduledEvents = musicPlan ? musicPlan.events : events;
     const activeVoiceProfile = normalizeFemaleVoiceProfile(inputOptions.voiceProfile) || voiceProfile;
     const sourceSettings = activeVoiceProfile ? activeVoiceProfile.sourceSettings : null;
     const melody = Array.isArray(inputOptions.melody) && inputOptions.melody.length
@@ -506,7 +517,6 @@ export function createVocalSingingEngine(options = {}) {
       : DEFAULT_MELODY;
     const baseFrequency = safeNumber(inputOptions.baseFrequency,
       activeVoiceProfile ? activeVoiceProfile.medianF0Hz : 261.63, 170, 390);
-    const tempo = safeNumber(inputOptions.tempo, 1, 0.55, 1.7);
     const baseDuration = safeNumber(inputOptions.noteDurationMs, 420, 180, 900) / 1000 / tempo;
     const humanizeCents = safeNumber(inputOptions.humanizeCents,
       sourceSettings ? sourceSettings.humanizeCents : 2.4, 0, 6);
@@ -526,13 +536,13 @@ export function createVocalSingingEngine(options = {}) {
     let duration = 0;
     let previousVowel = null;
 
-    const plan = events.map(event => {
+    const plan = scheduledEvents.map(event => {
       if (event.type === "pause") {
         duration += event.duration;
         previousVowel = null;
         return Object.freeze({ ...event });
       }
-      const noteOffset = melody[syllableIndex % melody.length];
+      const noteOffset = Number.isFinite(event.pitchOffset) ? event.pitchOffset : melody[syllableIndex % melody.length];
       const noise = consonantNoiseProfile(event.onset);
       if (event.consonantOnly) {
         const item = Object.freeze({
@@ -557,7 +567,7 @@ export function createVocalSingingEngine(options = {}) {
       const frequency = noteFrequency(baseFrequency, noteOffset + microCents / 100);
       const lengthFactor = event.vowelLength ? (event.vowelLength === "long" ? 1.55 : 1) : (profile.long ? 1.55 : 1);
       const clusterFactor = Array.from(event.onset || "").length > 1 ? 1.08 : 1;
-      const syllableDuration = baseDuration * lengthFactor * clusterFactor;
+      const syllableDuration = baseDuration * lengthFactor * clusterFactor * (Number.isFinite(event.matras) ? event.matras : 1);
       const emphasis = 1 + 0.045 * Math.sin((syllableIndex + 1) * 1.11);
       const item = Object.freeze({
         ...event,
@@ -581,6 +591,7 @@ export function createVocalSingingEngine(options = {}) {
       totalDuration: duration,
       baseFrequency,
       tempo,
+      musicPlan,
       synthesisMode: "adaptive-natural-harmonic-noise-dsp",
       architecture: ENGINE_ARCHITECTURE,
       glottalSourceModel: "differentiated-rosenberg-style-glottal-flow-with-harmonic-tilt",
@@ -609,6 +620,15 @@ export function createVocalSingingEngine(options = {}) {
     if (!run || run.finished) return;
     run.finished = true;
     releaseSources(run);
+    if (vocalTractEngine) {
+      try {
+        vocalTractEngine.dispose();
+        vocalTractFailure = "";
+      } catch (error) {
+        vocalTractFailure = String(error && error.message || error || "Vocal tract disposal failed");
+      }
+      vocalTractEngine = null;
+    }
     if (voiceCharacterEngine) {
       try {
         voiceCharacterEngine.dispose();
@@ -895,7 +915,11 @@ export function createVocalSingingEngine(options = {}) {
 
         const pitchGlide = Math.min(0.065, Math.max(0.026, event.duration * 0.15));
         frequencyParam.setValueAtTime(previousFrequency, cursor);
-        frequencyParam.linearRampToValueAtTime(event.frequency, vowelStart + pitchGlide);
+        const meend = event.ornament === "light-meend";
+        const targetFrequency = event.frequency;
+        const meendStart = Math.max(0.5, event.frequency / Math.pow(2, 2 / 12));
+        frequencyParam.linearRampToValueAtTime(meend ? meendStart : targetFrequency, vowelStart + pitchGlide * (meend ? 0.48 : 1));
+        if (meend) frequencyParam.linearRampToValueAtTime(targetFrequency, vowelStart + pitchGlide * 1.85);
 
         if (event.onset) voiceEnvelope.gain.setTargetAtTime(Math.max(0.018, event.amplitude * 0.18), cursor, 0.006);
         voiceEnvelope.gain.setTargetAtTime(event.amplitude, vowelStart, 0.018);
@@ -1112,8 +1136,6 @@ export function createVocalSingingEngine(options = {}) {
   });
 }
 
-function cHasWaveguideConnection() { return true; }
-
 export function selfTest() {
   const checks = [];
   const add = (name, passed) => checks.push(Object.freeze({ name, passed: Boolean(passed) }));
@@ -1126,8 +1148,7 @@ export function selfTest() {
   add("female-voice-character-engine-import", typeof createFemaleVoiceCharacterEngine === "function");
   add("female-voice-profile-analyzer-import", typeof analyzeFemaleVoiceProfile === "function");
   add("female-voice-profile-analyzer-self-test", femaleVoiceProfileAnalyzerSelfTest().status === "PASSED");
-  add("female-waveguide-connection-contract", typeof createFemaleVocalTractEngine === "function" &&
-    cHasWaveguideConnection());
+  add("female-waveguide-engine-factory-available", typeof createFemaleVocalTractEngine === "function");
   add("model-free-voice-only-contract", VOCAL_SINGING_ENGINE_VERSION === "0.9.0" &&
     SWR_VOCAL_SINGING_ENGINE_ID.startsWith("SWR-VOCAL-SINGING") && Object.keys(VOWEL_PROFILES).length >= 10);
 
@@ -1166,6 +1187,11 @@ export function selfTest() {
     terminalHalant[0].consonantOnly === true && terminalHalant[0].vowel === null);
   const planningEngine = createVocalSingingEngine({ target: {} });
   const continuityPlan = planningEngine.prepareText("नमः शिवाय।");
+  const hindiMusicPlan = planningEngine.prepareText("कमल खिला है।", { language: "hi", raga: "bhairav", tala: "dadra" });
+  add("hindi-raga-tala-planner-integration", hindiMusicPlan.musicPlan && hindiMusicPlan.musicPlan.ragaId === "bhairav" && hindiMusicPlan.musicPlan.talaId === "dadra" && hindiMusicPlan.events.some(item => Number.isFinite(item.pitchOffset)));
+  let vedicAccentRejected = false;
+  try { planningEngine.prepareText("अ॑", { language: "sa" }); } catch (error) { vedicAccentRejected = error && error.code === "VEDIC_PROFILE_NOT_IMPLEMENTED"; }
+  add("vedic-accent-requires-recitation-profile", vedicAccentRejected);
   add("source-filter-plan-contract",
     continuityPlan.synthesisMode === "adaptive-natural-harmonic-noise-dsp" &&
     continuityPlan.architecture === ENGINE_ARCHITECTURE &&

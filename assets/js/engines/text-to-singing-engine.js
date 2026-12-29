@@ -196,6 +196,8 @@
     options = options || {};
     var sourceText = options.text;
     var language = options.language;
+    var raga = options.raga;
+    var tala = options.tala;
     var onLineStart = options.onLineStart;
     var onComplete = options.onComplete;
     var onError = options.onError;
@@ -278,6 +280,8 @@
           var providerResult = await provider.singLine(Object.freeze({
             text: line.text,
             language: language,
+            raga: raga,
+            tala: tala,
             lineIndex: line.lineIndex,
             sourceStart: line.sourceStart,
             sourceEnd: line.sourceEnd,

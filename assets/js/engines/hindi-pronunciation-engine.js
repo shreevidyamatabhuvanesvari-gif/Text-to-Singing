@@ -8,6 +8,7 @@ const M=Object.freeze({"ा":"aa","ि":"i","ी":"ii","ु":"u","ू":"uu","ृ
 const C=/^[क-हक़-य़]$/u, MARK=/^[ंःँ]$/u, VIR="्", NUK="़";
 const P=Object.freeze({"।":"danda","॥":"double-danda",",":"punctuation",";":"punctuation",":":"punctuation",".":"sentence","!":"sentence","?":"sentence","—":"punctuation","–":"punctuation","-":"punctuation"});
 const INTERNAL=Object.freeze({"करना":[1],"रखना":[1],"कहना":[1],"चलना":[1],"पढ़ना":[1],"लिखना":[1],"समझना":[1],"अपना":[1],"सपना":[1],"रचना":[1]});
+const FINAL_SCHWA_EXCEPTIONS=new Set(["यह","वह","अब","जब","तब","सब","मत","बस","तक","घर","मन","धन","वन","जन","जल","फल","हल","कल","पल","कर","पर","भर","सर","डर","मर","चल","मिल","लिख","रख","कह","दे","ले","हो","था","थी","है","हूँ","हैं","और","नमक","शहर","मगर","अगर","मधुर","सुंदर"]);
 const isC=x=>C.test(x),isMark=x=>MARK.test(x);
 function parseWord(word,base,diagnostics){
  const a=Array.from(word),out=[];let i=0;
@@ -25,7 +26,7 @@ function parseWord(word,base,diagnostics){
   out.push({type:"akshara",onset:onset.join(""),vowel,vowelLength,nasal,visarga,source:a.slice(s,i).join(""),explicitVowel,sourceStart:base+s,sourceEnd:base+i});
  }
  const del=INTERNAL[word]||[];
- out.forEach((e,n)=>{if(e.type!=="akshara"||e.vowel!=="a"||e.explicitVowel)return;if(n===out.length-1||del.includes(n)){e.deletedSchwa=true;e.vowel=null;e.vowelLength=null;e.consonantOnly=true;diagnostics.push({code:n===out.length-1?"HINDI_FINAL_SCHWA_DELETED":"HINDI_LEXICAL_SCHWA_DELETED",message:"हिंदी schwa deletion: "+e.source,start:e.sourceStart,end:e.sourceEnd,severity:"info"});}});
+ out.forEach((e,n)=>{if(e.type!=="akshara"||e.vowel!=="a"||e.explicitVowel)return;if((n===out.length-1&&!FINAL_SCHWA_EXCEPTIONS.has(word))||del.includes(n)){e.deletedSchwa=true;e.vowel=null;e.vowelLength=null;e.consonantOnly=true;diagnostics.push({code:n===out.length-1?"HINDI_FINAL_SCHWA_DELETED":"HINDI_LEXICAL_SCHWA_DELETED",message:"हिंदी schwa deletion: "+e.source,start:e.sourceStart,end:e.sourceEnd,severity:"info"});}});
  return out.map(Object.freeze);
 }
 export function analyzeHindiText(input){
@@ -41,6 +42,7 @@ export function selfTest(){
  ["independent vowels",()=>analyzeHindiText("अ आ इ ई उ ऊ ए ऐ ओ औ").aksharaCount===10],
  ["matras",()=>analyzeHindiText("का कि की कु कू").events.filter(e=>e.type==="akshara").map(e=>e.vowel).join(",")==="aa,i,ii,u,uu"],
  ["final schwa",()=>analyzeHindiText("कमल").events.filter(e=>e.type==="akshara").at(-1).consonantOnly===true],
+ ["final schwa lexical exception",()=>analyzeHindiText("यह").events.filter(e=>e.type==="akshara").at(-1).vowel==="a"],
  ["lexical internal schwa",()=>analyzeHindiText("करना").events.filter(e=>e.type==="akshara")[1].deletedSchwa===true],
  ["explicit long vowel",()=>analyzeHindiText("राजा").events.filter(e=>e.type==="akshara").at(-1).vowel==="aa"],
  ["nasal and visarga",()=>{const x=analyzeHindiText("अं अँ अः").events.filter(e=>e.type==="akshara");return x[0].nasal&&x[1].nasal&&x[2].visarga;}],

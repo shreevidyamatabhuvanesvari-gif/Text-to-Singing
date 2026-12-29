@@ -192,7 +192,7 @@ test("provider readiness note updates after the local provider successfully load
     const status = provider.getStatus();
     return status.registered === true && status.selfTest?.status === "PASSED";
   }, null, { timeout: 20000 });
-  await expect(page.locator("#engineNote")).toContainText("स्थानीय DSP गायन Provider पंजीकृत है");
+  await expect(page.locator("#engineNote")).toContainText("प्राकृतिक महिला-स्वर की गुणवत्ता की पुष्टि अलग श्रवण-परीक्षण से होगी।");
   await expect(page.locator("#engineNote")).not.toContainText("Provider आवश्यक है");
 });
 
@@ -206,5 +206,17 @@ test("Hindi pronunciation path renders non-silent multi-line audio and reports c
   expect(result.provider.engine.audioContextState).toBe("running");
   expect(result.audioMeter.nonSilentFrames).toBeGreaterThan(0);
   expect(result.observedLineIndices).toContain(0);
+  expect(result.observedLineIndices).toContain(1);
+});
+
+test("Hindi raga and tala controls drive a completed audio session", async ({ page }) => {
+  await instrumentWebAudio(page, false);
+  await waitForProvider(page);
+  await page.locator("#langHindi").click();
+  await page.locator("#ragaSelect").selectOption("bhairav");
+  await page.locator("#talaSelect").selectOption("dadra");
+  const result = await completeMultiLineSinging(page, "मन में मधुर स्वर।\nसंगीत की धारा।");
+  expect(result.provider.engine.audioContextState).toBe("running");
+  expect(result.audioMeter.nonSilentFrames).toBeGreaterThan(0);
   expect(result.observedLineIndices).toContain(1);
 });

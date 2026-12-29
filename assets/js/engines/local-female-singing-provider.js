@@ -41,6 +41,8 @@ const provider = Object.freeze({
     try {
       const result = await singingEngine.sing(request.text, {
         language: request.language,
+        raga: request.raga,
+        tala: request.tala,
         tempo: 0.92,
         noteDurationMs: 460,
         baseFrequency: request.language === "hi" ? 246.94 : 261.63,
