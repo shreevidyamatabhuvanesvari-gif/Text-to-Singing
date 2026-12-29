@@ -624,6 +624,13 @@ const FemaleVoiceProfileAnalyzerSubsystem=createFemaleVoiceProfileAnalyzerSubsys
 
 export const COMBINED_SINGING_SUPPORT_VERSION="0.1.0";
 export const COMBINED_SINGING_SUPPORT_ID="SWR-COMBINED-SINGING-SUPPORT-01";
+
+// Public, read-only language-analysis API used by the app and its regression tests.
+export const analyzeSanskritText=SanskritPronunciationSubsystem.analyzeSanskritText;
+export const sanskritPronunciationSelfTest=SanskritPronunciationSubsystem.selfTest;
+export const analyzeHindiText=HindiPronunciationSubsystem.analyzeHindiText;
+export const hindiPronunciationSelfTest=HindiPronunciationSubsystem.selfTest;
+export { femaleVocalTractSelfTest, femaleVoiceCharacterSelfTest };
 const PROVIDER_ID="swar-sadhika-local-female-dsp-v2";
 const SUPPORTED_LANGUAGES=Object.freeze(["sa","hi"]);
 
