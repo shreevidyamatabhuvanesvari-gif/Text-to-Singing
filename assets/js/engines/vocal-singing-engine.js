@@ -1153,7 +1153,7 @@ export function createVocalSingingEngine(options = {}) {
       voiceProfileAnalyzerVersion: FEMALE_VOICE_PROFILE_ANALYZER_VERSION,
       engineId: SWR_VOCAL_SINGING_ENGINE_ID,
       state,
-      ready: Boolean(!disposed && context && context.state === "running" && workletModuleReady),
+      ready: Boolean(!disposed && AudioContextCtor && (!context || context.state === "running") && state !== "failed"),
       available: Boolean(!disposed && AudioContextCtor),
       initializing: Boolean(initializing),
       architecture: ENGINE_ARCHITECTURE,
