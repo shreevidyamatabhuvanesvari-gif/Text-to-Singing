@@ -14,7 +14,9 @@ const orchestratorSource = await readFile(path.join(root, "assets/js/engines/tex
 const indexHtml = await readFile(path.join(root, "index.html"), "utf8");
 const engineModule = await import(pathToFileURL(corePath).href + "?contract-test=1");
 const supportModule = await import(pathToFileURL(supportPath).href + "?contract-test=1");
-const engineSelfTest = engineModule.selfTest();
+const analysisTools = supportModule.createAnalysisTools();
+const engineSelfTest = engineModule.selfTest({ analysisTools });
+const createEngine = () => engineModule.createVocalSingingEngine({ target: {}, analysisTools });
 const voiceCharacterModule = {
   resolveFemaleVoiceCharacterSettings: engineModule.resolveFemaleVoiceCharacterSettings,
   selfTest: engineModule.femaleVoiceCharacterSelfTest
@@ -53,7 +55,7 @@ test("the real vocal engine self-test passes in Node runtime", () => {
 
 
 test("vocal engine plans explicit non-repeating neutral contour without default eight-note loop", () => {
-  const engine = engineModule.createVocalSingingEngine({ target: {}, analysisTools: supportModule.createAnalysisTools() });
+  const engine = createEngine();
   const plan = engine.prepareText("कमल कमल", { language: "hi" });
   const frequencies = plan.events.filter(event => event.type === "akshara" && !event.consonantOnly)
     .map(event => Math.round(event.frequency * 100) / 100);
@@ -63,7 +65,7 @@ test("vocal engine plans explicit non-repeating neutral contour without default 
 });
 
 test("Sanskrit plan retains akshara identity and exact UTF-16 source spans", () => {
-  const engine = engineModule.createVocalSingingEngine({ target: {} });
+  const engine = createEngine();
   const source = "क्षेत्रम्";
   const plan = engine.prepareText(source, { language: "sa" });
   const events = plan.events.filter(event => event.type === "akshara");
@@ -75,7 +77,7 @@ test("Sanskrit plan retains akshara identity and exact UTF-16 source spans", () 
 });
 
 test("unsupported Sanskrit characters fail closed", () => {
-  const engine = engineModule.createVocalSingingEngine({ target: {} });
+  const engine = createEngine();
   assert.throws(
     () => engine.prepareText("A", { language: "sa" }),
     error => error.code === "SANSKRIT_UNSUPPORTED_INPUT"
