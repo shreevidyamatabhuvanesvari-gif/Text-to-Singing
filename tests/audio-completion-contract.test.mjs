@@ -28,9 +28,9 @@ test("female voice-character engine preserves the synthesized fundamental pitch"
   const sourcePitchCheck = voiceCharacterSelfTest.checks.find(check => check.name === "source-fundamental-preserved");
   assert.equal(pitchCheck?.passed, true);
   assert.equal(sourcePitchCheck?.passed, true);
-  assert.match(voiceCharacterSource, /pitchShiftSemitones:\\s*0/);
-  assert.match(voiceCharacterSource, /pitchRatio:\\s*1/);
-  assert.match(voiceCharacterSource, /pitchShiftDisabled:\\s*true/);
+  assert.match(voiceCharacterSource, /pitchShiftSemitones:\s*0/);
+  assert.match(voiceCharacterSource, /pitchRatio:\s*1/);
+  assert.match(voiceCharacterSource, /pitchShiftDisabled:\s*true/);
 });
 
 test("female voice-character status reports pitch-preserving spectral shaping", () => {
