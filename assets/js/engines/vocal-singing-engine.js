@@ -1,5 +1,6 @@
 import { analyzeSanskritText } from "./sanskrit-pronunciation-engine.js?v=20261229-02";
 import { analyzeHindiText } from "./hindi-pronunciation-engine.js?v=20261229-01";
+import { planHindustaniMusic } from "./hindustani-music-planner.js";
 import { createFemaleVocalTractEngine, getFemaleVocalTractAreaProfile } from "./female-vocal-tract-engine.js";
 import { createFemaleVoiceCharacterEngine } from "./female-voice-character-engine.js";
 import {
@@ -499,6 +500,15 @@ export function createVocalSingingEngine(options = {}) {
           ? { type: "pause", duration: event.reason === "double-danda" ? 0.82 : event.reason === "danda" ? 0.55 : event.reason === "sentence" ? 0.55 : event.reason === "line" ? 0.26 : event.reason === "word" ? 0.13 : 0.24, reason: event.reason }
           : { type: "syllable", onset: event.onset, vowel: event.vowel, consonantOnly: event.consonantOnly, nasal: event.nasal, visarga: event.visarga, source: event.source, vowelLength: event.vowelLength, vedicMarks: event.vedicMarks })
       : tokenizeSanskritForSinging(text);
+    const musicPlan = inputOptions.language === "hi"
+      ? planHindustaniMusic(events, {
+          raga: inputOptions.raga || "yaman",
+          tala: inputOptions.tala || "teentaal",
+          tempo,
+          baseMatras: 1
+        })
+      : null;
+    const scheduledEvents = musicPlan ? musicPlan.events : events;
     const activeVoiceProfile = normalizeFemaleVoiceProfile(inputOptions.voiceProfile) || voiceProfile;
     const sourceSettings = activeVoiceProfile ? activeVoiceProfile.sourceSettings : null;
     const melody = Array.isArray(inputOptions.melody) && inputOptions.melody.length
@@ -526,13 +536,13 @@ export function createVocalSingingEngine(options = {}) {
     let duration = 0;
     let previousVowel = null;
 
-    const plan = events.map(event => {
+    const plan = scheduledEvents.map(event => {
       if (event.type === "pause") {
         duration += event.duration;
         previousVowel = null;
         return Object.freeze({ ...event });
       }
-      const noteOffset = melody[syllableIndex % melody.length];
+      const noteOffset = Number.isFinite(event.pitchOffset) ? event.pitchOffset : melody[syllableIndex % melody.length];
       const noise = consonantNoiseProfile(event.onset);
       if (event.consonantOnly) {
         const item = Object.freeze({
@@ -557,7 +567,7 @@ export function createVocalSingingEngine(options = {}) {
       const frequency = noteFrequency(baseFrequency, noteOffset + microCents / 100);
       const lengthFactor = event.vowelLength ? (event.vowelLength === "long" ? 1.55 : 1) : (profile.long ? 1.55 : 1);
       const clusterFactor = Array.from(event.onset || "").length > 1 ? 1.08 : 1;
-      const syllableDuration = baseDuration * lengthFactor * clusterFactor;
+      const syllableDuration = baseDuration * lengthFactor * clusterFactor * (Number.isFinite(event.matras) ? event.matras : 1);
       const emphasis = 1 + 0.045 * Math.sin((syllableIndex + 1) * 1.11);
       const item = Object.freeze({
         ...event,
@@ -581,6 +591,7 @@ export function createVocalSingingEngine(options = {}) {
       totalDuration: duration,
       baseFrequency,
       tempo,
+      musicPlan,
       synthesisMode: "adaptive-natural-harmonic-noise-dsp",
       architecture: ENGINE_ARCHITECTURE,
       glottalSourceModel: "differentiated-rosenberg-style-glottal-flow-with-harmonic-tilt",
