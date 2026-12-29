@@ -655,13 +655,8 @@ export function createVocalSingingEngine(options = {}) {
     run.resolve(Object.freeze(result));
   }
 
-  async function awaitInitializationStep(promise, initialization) {
-    try {
-      return await promise;
-    } catch (error) {
-      if (initializing === initialization) initializing = null;
-      throw error;
-    }
+  async function awaitInitializationStep(promise) {
+    return await promise;
   }
 
   async function sing(text, inputOptions = {}) {
@@ -679,7 +674,12 @@ export function createVocalSingingEngine(options = {}) {
       if (initializing === initialization) initializing = null;
       throw error;
     }
-    await awaitInitializationStep(audio.resume(), initialization);
+    try {
+      await awaitInitializationStep(audio.resume());
+    } catch (error) {
+      if (initializing === initialization) initializing = null;
+      throw error;
+    }
     if (!ensureInitializationActive()) {
       if (initializing === initialization) initializing = null;
       return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
@@ -693,13 +693,18 @@ export function createVocalSingingEngine(options = {}) {
       .filter(event => Number.isFinite(event.frequency)).map(event => event.frequency));
     const table = createNaturalGlottalTable(plan.voiceQuality, plan.voiceProfile, 2048,
       audio.sampleRate, maximumFundamentalHz);
-    const workletReady = await awaitInitializationStep(ensureWorkletModule(), initialization);
+    let workletReady = false;
+    try {
+      workletReady = await awaitInitializationStep(ensureWorkletModule());
+    } catch (error) {
+      workletFailure = String(error && error.message || error || "AudioWorklet unavailable");
+    }
     if (!ensureInitializationActive()) {
       if (initializing === initialization) initializing = null;
       return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
     }
     try {
-      vocalTractEngine = await awaitInitializationStep(createFemaleVocalTractEngine({ context: audio, target: host, initialVowel: "a" }), initialization);
+      vocalTractEngine = await awaitInitializationStep(createFemaleVocalTractEngine({ context: audio, target: host, initialVowel: "a" }));
     } catch (error) {
       vocalTractEngine = null;
       vocalTractFailure = String(error && error.message || error || "Vocal tract waveguide unavailable");
@@ -715,7 +720,7 @@ export function createVocalSingingEngine(options = {}) {
         target: host,
         preset: inputOptions.voiceCharacterPreset || "soft-feminine",
         pitchShiftSemitones: inputOptions.femalePitchShiftSemitones
-      }), initialization);
+      }));
       voiceCharacterStatus = voiceCharacterEngine.getStatus();
       voiceCharacterFailure = "";
     } catch (error) {
