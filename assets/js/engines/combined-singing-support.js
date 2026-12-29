@@ -742,6 +742,8 @@ export function registerLocalSingingProvider(options={}){
     getStatus(){
       return Object.freeze({
         registered:orchestrator.getStatus().providerRegistered,
+        engine:singingEngine.getStatus(),
+        selfTest:diagnostics,
         tts:localTts.getStatus(),
         pcmBridge:pcmBridge.getStatus(),
         singingEngine:singingEngine.getStatus(),
