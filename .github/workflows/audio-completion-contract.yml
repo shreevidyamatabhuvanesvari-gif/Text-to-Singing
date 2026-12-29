@@ -31,6 +31,8 @@ jobs:
         run: npm run test:sanskrit
       - name: Run Hindi pronunciation tests
         run: npm run test:hindi
+      - name: Run Hindustani music planner tests
+        run: npm run test:music
 
   browser-audio-validation:
     runs-on: ubuntu-latest
