@@ -3,8 +3,8 @@
  * Vedic signs are preserved and identified; this is not a shakha-specific
  * recitation model, sandhi resolver, or phonological syllabifier.
  */
-const INDEPENDENT=Object.freeze({"अ":"a","आ":"aa","इ":"i","ई":"ii","उ":"u","ऊ":"uu","ऋ":"vocalicR","ॠ":"vocalicRR","ऌ":"vocalicL","ॡ":"vocalicLL","ए":"e","ऐ":"ai","ओ":"o","औ":"au","ॐ":"om"});
-const MATRAS=Object.freeze({"ा":"aa","ि":"i","ी":"ii","ु":"u","ू":"uu","ृ":"vocalicR","ॄ":"vocalicRR","ॢ":"vocalicL","ॣ":"vocalicLL","े":"e","ै":"ai","ो":"o","ौ":"au"});
+const INDEPENDENT=Object.freeze({"अ":"a","आ":"aa","इ":"i","ई":"ii","उ":"u","ऊ":"uu","ऋ":"vocalicR","ॠ":"vocalicRR","ऌ":"vocalicR","ॡ":"vocalicRR","ए":"e","ऐ":"ai","ओ":"o","औ":"au","ॐ":"o"});
+const MATRAS=Object.freeze({"ा":"aa","ि":"i","ी":"ii","ु":"u","ू":"uu","ृ":"vocalicR","ॄ":"vocalicRR","ॢ":"vocalicR","ॣ":"vocalicRR","े":"e","ै":"ai","ो":"o","ौ":"au"});
 const VEDIC=Object.freeze(Object.fromEntries(Array.from({length:43},(_,i)=>[String.fromCodePoint(0x1cd0+i),"vedic-mark"])));
 const CONSONANT=/^[क-हक़-य़ॹ-ॿ]$/u, MARK=/^[ंःँऽ]$/u, VIRAMA="्", NUKTA="़";
 const isConsonant=c=>CONSONANT.test(c),isVowel=c=>Object.hasOwn(INDEPENDENT,c),isMatra=c=>Object.hasOwn(MATRAS,c),isVedic=c=>Object.hasOwn(VEDIC,c);
@@ -24,9 +24,9 @@ export function analyzeSanskritText(input,options={}){
    offset+=value.length;i=j;continue;
   }
   if(isConsonant(c)){
-   let j=i,cluster=[];
-   while(j<chars.length&&isConsonant(chars[j])){let consonant=chars[j++];if(chars[j]===NUKTA)consonant+=chars[j++];cluster.push(consonant);if(chars[j]!==VIRAMA)break;j++;if(j>=chars.length||!isConsonant(chars[j])){cluster.push(VIRAMA);break;}}
-   const consonantOnly=cluster[cluster.length-1]===VIRAMA;if(consonantOnly)cluster.pop();
+   let j=i,cluster=[],terminalHalant=false;
+   while(j<chars.length&&isConsonant(chars[j])){let consonant=chars[j++];if(chars[j]===NUKTA)consonant+=chars[j++];cluster.push(consonant);if(chars[j]!==VIRAMA)break;j++;if(j>=chars.length||!isConsonant(chars[j])){terminalHalant=true;break;}}
+   const consonantOnly=terminalHalant;
    let vowel="a",vowelLength="short";
    if(j<chars.length&&isMatra(chars[j])){vowel=MATRAS[chars[j]];vowelLength=/^(ा|ी|ू|ॄ|ॣ|े|ै|ो|ौ)$/.test(chars[j])?"long":"short";j++;}
    else if(consonantOnly){vowel=null;vowelLength=null;}
@@ -45,7 +45,7 @@ export function analyzeSanskritText(input,options={}){
 }
 export function selfTest(){
  const checks=[
- ["स्वतंत्र स्वर",()=>analyzeSanskritText("अ आ इ ई उ ऊ ऋ ॠ ए ऐ ओ औ").aksharaCount===12],
+ ["अंतिम हलन्त सुरक्षित",()=>{const a=analyzeSanskritText("त्").events.find(e=>e.type==="akshara");return a.onset==="त"&&a.consonantOnly&&a.vowel===null}],\n ["स्वतंत्र स्वर",()=>analyzeSanskritText("अ आ इ ई उ ऊ ऋ ॠ ए ऐ ओ औ").aksharaCount===12],
  ["मात्रा और संयुक्ताक्षर",()=>analyzeSanskritText("कर्म क्षेत्र").aksharaCount===4],
  ["अनुस्वार और विसर्ग",()=>{const a=analyzeSanskritText("अं अः").events.filter(e=>e.type==="akshara");return a[0].nasal&&a[1].visarga}],
  ["वैदिक चिह्न संरक्षण",()=>analyzeSanskritText("अ॑").events.some(e=>e.vedicMarks?.includes("॑"))],
