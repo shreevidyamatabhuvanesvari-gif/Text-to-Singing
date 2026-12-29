@@ -473,7 +473,24 @@ export function createVocalSingingEngine(options = {}) {
   }
 
   function createPlan(text, inputOptions = {}) {
-    const sanskritAnalysis = inputOptions.language === "sa" ? analyzeSanskritText(text) : null;\n    if (sanskritAnalysis && !sanskritAnalysis.supported) {\n      const error = new Error("संस्कृत पाठ में ऐसे वर्ण हैं जिनका उच्चारण अभी समर्थित नहीं है।");\n      error.code = "SANSKRIT_UNSUPPORTED_INPUT";\n      throw error;\n    }\n    if (sanskritAnalysis && sanskritAnalysis.diagnostics.some(item => item.code === "VEDIC_PROFILE_REQUIRED")) {\n      const error = new Error("वैदिक स्वर-चिह्न पहचाने गए हैं, लेकिन संबंधित पाठ-परंपरा का गायन प्रोफ़ाइल अभी उपलब्ध नहीं है।");\n      error.code = "VEDIC_PROFILE_NOT_IMPLEMENTED";\n      throw error;\n    }\n    const events = sanskritAnalysis\n      ? sanskritAnalysis.events.filter(event => event.type === "akshara" || event.type === "pause").map(event => event.type === "pause" ? { type: "pause", duration: event.reason === "double-danda" ? 0.82 : event.reason === "danda" ? 0.55 : event.reason === "line" ? 0.26 : event.reason === "word" ? 0.13 : 0.24, reason: event.reason } : { type: "syllable", onset: event.onset, vowel: event.vowel, consonantOnly: event.consonantOnly, nasal: event.nasal, visarga: event.visarga, source: event.source, vowelLength: event.vowelLength, vedicMarks: event.vedicMarks })\n      : tokenizeSanskritForSinging(text);
+    const sanskritAnalysis = inputOptions.language === "sa" ? analyzeSanskritText(text) : null;
+    if (sanskritAnalysis && !sanskritAnalysis.supported) {
+      const error = new Error("संस्कृत पाठ में ऐसे वर्ण हैं जिनका उच्चारण अभी समर्थित नहीं है।");
+      error.code = "SANSKRIT_UNSUPPORTED_INPUT";
+      throw error;
+    }
+    if (sanskritAnalysis && sanskritAnalysis.diagnostics.some(item => item.code === "VEDIC_PROFILE_REQUIRED")) {
+      const error = new Error("वैदिक स्वर-चिह्न पहचाने गए हैं, लेकिन संबंधित पाठ-परंपरा का गायन प्रोफ़ाइल अभी उपलब्ध नहीं है।");
+      error.code = "VEDIC_PROFILE_NOT_IMPLEMENTED";
+      throw error;
+    }
+    const events = sanskritAnalysis
+      ? sanskritAnalysis.events
+        .filter(event => event.type === "akshara" || event.type === "pause")
+        .map(event => event.type === "pause"
+          ? { type: "pause", duration: event.reason === "double-danda" ? 0.82 : event.reason === "danda" ? 0.55 : event.reason === "line" ? 0.26 : event.reason === "word" ? 0.13 : 0.24, reason: event.reason }
+          : { type: "syllable", onset: event.onset, vowel: event.vowel, consonantOnly: event.consonantOnly, nasal: event.nasal, visarga: event.visarga, source: event.source, vowelLength: event.vowelLength, vedicMarks: event.vedicMarks })
+      : tokenizeSanskritForSinging(text);
     const activeVoiceProfile = normalizeFemaleVoiceProfile(inputOptions.voiceProfile) || voiceProfile;
     const sourceSettings = activeVoiceProfile ? activeVoiceProfile.sourceSettings : null;
     const melody = Array.isArray(inputOptions.melody) && inputOptions.melody.length
