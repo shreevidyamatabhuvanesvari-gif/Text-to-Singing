@@ -1,3 +1,4 @@
+import { analyzeSanskritText } from "./sanskrit-pronunciation-engine.js?v=20261229-02";
 import { createFemaleVocalTractEngine, getFemaleVocalTractAreaProfile } from "./female-vocal-tract-engine.js";
 import { createFemaleVoiceCharacterEngine } from "./female-voice-character-engine.js";
 import {
@@ -472,7 +473,24 @@ export function createVocalSingingEngine(options = {}) {
   }
 
   function createPlan(text, inputOptions = {}) {
-    const events = tokenizeSanskritForSinging(text);
+    const sanskritAnalysis = inputOptions.language === "sa" ? analyzeSanskritText(text) : null;
+    if (sanskritAnalysis && !sanskritAnalysis.supported) {
+      const error = new Error("संस्कृत पाठ में ऐसे वर्ण हैं जिनका उच्चारण अभी समर्थित नहीं है।");
+      error.code = "SANSKRIT_UNSUPPORTED_INPUT";
+      throw error;
+    }
+    if (sanskritAnalysis && sanskritAnalysis.diagnostics.some(item => item.code === "VEDIC_PROFILE_REQUIRED")) {
+      const error = new Error("वैदिक स्वर-चिह्न पहचाने गए हैं, लेकिन संबंधित पाठ-परंपरा का गायन प्रोफ़ाइल अभी उपलब्ध नहीं है।");
+      error.code = "VEDIC_PROFILE_NOT_IMPLEMENTED";
+      throw error;
+    }
+    const events = sanskritAnalysis
+      ? sanskritAnalysis.events
+        .filter(event => event.type === "akshara" || event.type === "pause")
+        .map(event => event.type === "pause"
+          ? { type: "pause", duration: event.reason === "double-danda" ? 0.82 : event.reason === "danda" ? 0.55 : event.reason === "line" ? 0.26 : event.reason === "word" ? 0.13 : 0.24, reason: event.reason }
+          : { type: "syllable", onset: event.onset, vowel: event.vowel, consonantOnly: event.consonantOnly, nasal: event.nasal, visarga: event.visarga, source: event.source, vowelLength: event.vowelLength, vedicMarks: event.vedicMarks })
+      : tokenizeSanskritForSinging(text);
     const activeVoiceProfile = normalizeFemaleVoiceProfile(inputOptions.voiceProfile) || voiceProfile;
     const sourceSettings = activeVoiceProfile ? activeVoiceProfile.sourceSettings : null;
     const melody = Array.isArray(inputOptions.melody) && inputOptions.melody.length
@@ -529,7 +547,7 @@ export function createVocalSingingEngine(options = {}) {
         Math.sin((syllableIndex + 1) * 0.73) * 0.38
       );
       const frequency = noteFrequency(baseFrequency, noteOffset + microCents / 100);
-      const lengthFactor = profile.long ? 1.55 : 1;
+      const lengthFactor = event.vowelLength ? (event.vowelLength === "long" ? 1.55 : 1) : (profile.long ? 1.55 : 1);
       const clusterFactor = Array.from(event.onset || "").length > 1 ? 1.08 : 1;
       const syllableDuration = baseDuration * lengthFactor * clusterFactor;
       const emphasis = 1 + 0.045 * Math.sin((syllableIndex + 1) * 1.11);

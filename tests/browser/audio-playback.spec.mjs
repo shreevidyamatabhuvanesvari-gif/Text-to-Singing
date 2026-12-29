@@ -182,3 +182,16 @@ test("Escape cancels an active audible session and releases the orchestration se
   expect(result.provider.engine.state).toBe("idle");
   expect(result.audioMeter.nonSilentFrames).toBeGreaterThan(0);
 });
+
+test("provider readiness note updates after the local provider successfully loads", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => {
+    const moduleState = window.TextToSingingProviderModuleDiagnostics?.getStatus?.();
+    const provider = window.TextToSingingLocalProvider;
+    if (moduleState?.phase !== "loaded" || !provider || typeof provider.getStatus !== "function") return false;
+    const status = provider.getStatus();
+    return status.registered === true && status.selfTest?.status === "PASSED";
+  }, null, { timeout: 20000 });
+  await expect(page.locator("#engineNote")).toContainText("स्थानीय DSP गायन Provider पंजीकृत है");
+  await expect(page.locator("#engineNote")).not.toContainText("Provider आवश्यक है");
+});
