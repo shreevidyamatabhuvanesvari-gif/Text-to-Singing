@@ -54,11 +54,11 @@ test("provider rejects engine results that violate the canonical contract", () =
 
 
 test("provider forwards the complete canonical result to the orchestrator", () => {
-  assert.match(providerSource, /return Object\\.freeze\\(\\{ status: "completed", completed: true, cancelled: false, lineIndex: request\\.lineIndex \\}\\)/);
+  assert.ok(providerSource.includes('return Object.freeze({ status: "completed", completed: true, cancelled: false, lineIndex: request.lineIndex })'));
 });
 
 test("provider reports cancellation using the canonical cancellation result", () => {
-  assert.match(providerSource, /return Object\\.freeze\\(\\{ status: "cancelled", completed: false, cancelled: true \\}\\)/);
+  assert.ok(providerSource.includes('return Object.freeze({ status: "cancelled", completed: false, cancelled: true })'));
 });
 
 test("orchestrator accepts only canonical completed provider results", async () => {
