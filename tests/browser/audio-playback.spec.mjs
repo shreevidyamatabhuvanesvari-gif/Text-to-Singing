@@ -192,7 +192,7 @@ test("provider readiness note updates after the local provider successfully load
     const status = provider.getStatus();
     return status.registered === true && status.selfTest?.status === "PASSED";
   }, null, { timeout: 20000 });
-  await expect(page.locator("#engineNote")).toContainText("स्थानीय DSP गायन Provider पंजीकृत है");
+  await expect(page.locator("#engineNote")).toContainText("प्राकृतिक महिला-स्वर की गुणवत्ता की पुष्टि अलग श्रवण-परीक्षण से होगी।");
   await expect(page.locator("#engineNote")).not.toContainText("Provider आवश्यक है");
 });
 
