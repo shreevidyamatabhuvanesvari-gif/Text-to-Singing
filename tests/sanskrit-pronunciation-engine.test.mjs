@@ -8,4 +8,5 @@ test("distinguishes anusvara, chandrabindu and visarga",()=>{const a=analyzeSans
 test("retains Vedic accent and warns recitation profile is absent",()=>{const a=analyzeSanskritText("अ॑ अ॒");assert.ok(a.events.some(e=>e.vedicMarks?.includes("॑")));assert.ok(a.diagnostics.some(d=>d.code==="VEDIC_PROFILE_REQUIRED"));});
 test("does not silently accept Latin characters",()=>assert.ok(analyzeSanskritText("अA").diagnostics.some(d=>d.code==="UNSUPPORTED_CHARACTER")));
 test("does not mark whitespace-only input singable",()=>assert.equal(analyzeSanskritText("   ").supported,false));
-\ntest("preserves a terminal virama consonant",()=>{const a=analyzeSanskritText("त्").events.find(e=>e.type==="akshara");assert.equal(a.onset,"त");assert.equal(a.consonantOnly,true);assert.equal(a.vowel,null);});\n
+
+test("preserves a terminal virama consonant",()=>{const a=analyzeSanskritText("त्").events.find(e=>e.type==="akshara");assert.equal(a.onset,"त");assert.equal(a.consonantOnly,true);assert.equal(a.vowel,null);});
