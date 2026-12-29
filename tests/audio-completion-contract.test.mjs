@@ -102,7 +102,9 @@ test("adaptive female-register DSP source replaces the previous LF source", () =
 
 test("the UI and provider imports use cache-busted engine versions", () => {
   assert.ok(indexHtml.includes('text-to-singing-engine.js?v=20261229-02'));
-  assert.ok(indexHtml.includes('local-female-singing-provider.js?v=20261229-02'));
+  assert.ok(indexHtml.includes('combined-singing-support.js?v=20261230-01'));
+  assert.ok(indexHtml.includes('combined-female-singing-engine.js?v=20261230-01'));
+  assert.ok(indexHtml.includes('local-tts-pcm-engine.js?v=20261230-01'));
   assert.ok(providerSource.includes('vocal-singing-engine.js?v=20261229-02'));
 });
 
