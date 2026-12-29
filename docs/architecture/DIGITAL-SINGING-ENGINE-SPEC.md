@@ -1,5 +1,5 @@
 # Digital Singing Engine Specification
-**ID:** TTS-DSE-SPEC-001 · **Version:** 1.0.0 · **Prepared:** 29 December 2026  
+**ID:** TTS-DSE-SPEC-001 · **Version:** 1.1.0 · **Prepared:** 29 December 2026  
 **Status:** Normative architecture target, not an implementation claim.  
 **Baseline:** main `fca38b7a1f65c895c2fe2c238b68759081bbe8f1`.
 
@@ -22,7 +22,74 @@ Production MUST NOT use pretrained neural singing/voice models, learned generati
 
 This constraint creates a real quality risk: hand-designed DSP may remain synthetic. Naturalness is measured, not guaranteed. If expert listening shows this approach cannot meet predeclared thresholds, report that honestly; do not weaken criteria.
 
-### 1.2 Invalid shortcuts
+### 1.2 Scientific research and implementation-completeness standard
+
+Every file that is added or changed MUST make a demonstrable contribution to the declared product objective and to one or more requirement IDs in this specification. A file MUST NOT be added merely to increase code size, create the appearance of progress, or provide a decorative/unused abstraction. Before implementation, record the product need, research basis, intended runtime path, dependencies, interfaces, tests and acceptance evidence.
+
+For each non-trivial linguistic, musical, acoustic or DSP behavior, the implementation record MUST contain:
+- the exact problem and supported scope/profile;
+- the relevant primary sources, peer-reviewed research or authoritative technical references;
+- the selected algorithm/model and why it fits the requirement;
+- mathematical definitions, units, assumptions, parameter ranges and boundary conditions where applicable;
+- known exceptions, uncertainty, alternative interpretations and unsupported cases;
+- numerical stability, computational cost, sample-rate/device implications and failure behavior;
+- reproducible positive, negative, edge-case and regression tests;
+- expert review where the domain requires linguistic, Vedic or musicological authority.
+
+Production algorithms MUST NOT substitute oversimplified generic heuristics for the domain behavior required by the declared profile. For example, a small hand-written exception list is not a complete Hindi schwa engine; a scale array is not raga grammar; a fixed duration multiplier is not chandas; a static formant table alone is not a dynamic vocal-tract model; and a pitch-shift preset is not a female singing source.
+
+“Scientifically complete” is always relative to an explicitly declared, tested release scope. Do not claim that a rule set is exhaustive, universally applicable or fully researched if its corpus, sources, exceptions and expert review do not establish that claim. Where the evidence is incomplete or traditions differ, encode the supported subset precisely and reject/flag unsupported or ambiguous input.
+
+Implementation rigor is mandatory, but unnecessary complexity is not a quality goal. A concise algorithm is acceptable only when it is scientifically justified, complete for its declared responsibility, robust at its boundaries and backed by the required evidence. Do not replace correctness with either simplistic code or complexity for its own sake.
+
+### 1.3 Scripture-, śāstra- and tradition-based rules must be researched and codified
+
+Where relevant singing, pronunciation, recitation, metre, raga, tala, laya or ornament rules are prescribed or explained in authoritative texts or established teaching traditions, the project MUST research the applicable source and encode the applicable rule in executable code/profile data. Merely mentioning a grantha in documentation, adding an unconnected comment, or displaying a rule in the UI does not count as implementation.
+
+Every encoded textual/traditional rule MUST have a provenance record containing, as applicable:
+- work/grantha title and author/compiler/tradition attribution (including “unknown/attributed” where authorship is uncertain);
+- exact chapter/adhyaya, section, sutra, verse/sloka, page or other stable locator;
+- edition, editor, publisher, publication year, translation/commentary and source URL/catalogue identifier;
+- language, recension/śākhā, gharana, sampradaya or performance context to which the rule applies;
+- a concise statement of the source rule and the project's interpretation;
+- known variants, exceptions, disputes and reasons for choosing a profile-specific interpretation;
+- rights/licence or access restrictions for any corpus, notation or recording used;
+- reviewer identity/qualification (or review record) and the date/version of approval.
+
+Rule data SHOULD be machine-readable and versioned. Each rule should have a stable rule ID, domain, tradition/profile ID, preconditions, effect on pronunciation/music/gesture, exceptions, source references and test fixtures. Tests MUST include valid applications, non-applicable contexts, known exceptions, conflicting/ambiguous cases and source-to-output traceability.
+
+Do not merge contradictory schools, śākhās, gharanas, recensions or historical periods into an invented universal rule. If sources conflict, applicability is uncertain, or the required tradition is not identified, preserve the input and return an explicit ambiguity/unsupported diagnostic rather than fabricate consensus.
+
+For Sanskrit/Vedic work, distinguish grammatical, phonetic/śikṣā, prātiśākhya, chandas and branch-specific recitation evidence. For Hindustani music, distinguish theoretical treatises, raga/tala descriptions, gharana-specific practice and present-day performance evidence. A text may describe a historical or particular tradition; it must not be applied outside its scope without documented justification and qualified review.
+
+Only rules relevant to the locked Sanskrit/Hindi product scope may be encoded. Source titles alone do not establish authority. The source register in Section 23 and the rule-specific provenance records are both required.
+
+### 1.4 Zero-fake-code and complete-file requirement
+
+**Production requirement: 0% fake, simulated or pretend implementation.** Every file merged into the production branch MUST fully implement its declared responsibility or explicitly report that the relevant capability is unsupported. A production file MUST NOT be presented as complete when it contains placeholders, unimplemented stubs, dummy outputs, hard-coded pretend results, disconnected modules, or behavior that only imitates the required feature.
+
+Prohibited in production execution paths:
+- placeholder/stub functions that return plausible defaults or success without performing the specified work;
+- TODO/FIXME markers for required behavior, empty/no-op implementations, dummy/sample output presented as generated user output, hard-coded audio/pitch/phoneme results presented as dynamic synthesis;
+- fake readiness, fake completion, fake diagnostics, always-true self-tests, tests that only assert a helper returning true, or assertions disconnected from the actual runtime contract;
+- swallowed errors, empty catch blocks, silent fallbacks or fabricated successful results for unsupported input;
+- dead/unreachable modules claimed as active features, controls not connected to the actual provider/renderer, or mocked behavior wired into the production bundle.
+
+If a capability is not yet implemented, its production interface MUST fail closed with a stable `UNSUPPORTED`/capability diagnostic, and the UI MUST NOT advertise it as active. A clearly reported unsupported result is valid; fake successful behavior is not.
+
+Test doubles, mocks, synthetic fixtures and sample data MAY exist only in isolated test code or explicitly labelled development fixtures. They MUST be unmistakably named, scoped, documented and prevented from entering the production runtime/bundle. They do not replace integration tests against the real implementation. A deterministic synthetic test signal is allowed for signal-processing tests, but it MUST NOT be represented as a real user singing result or expert-quality voice sample.
+
+A file is eligible for production merge only when:
+1. all declared public functions and code paths are implemented or explicitly gated as unsupported;
+2. imports, exports, callers and lifecycle ownership are connected and exercised;
+3. input validation, bounds, failure paths, cancellation and cleanup are implemented;
+4. no prohibited placeholder/fake-success pattern exists in production paths;
+5. tests exercise actual behavior, not only test scaffolding or self-reported readiness;
+6. the file's declared scope and remaining limitations are recorded and the required reviews pass.
+
+The zero-fake-code rule does not mean every future capability must be implemented immediately. It means incomplete capabilities MUST remain visibly unsupported and MUST NOT be smuggled into production as if they worked.
+
+### 1.5 Invalid shortcuts
 Pitch-shifting a generic oscillator, one fixed melody, arbitrary eight-note repetition, vibrato/EQ without control planning, static formant boosts, generic noise bursts for all consonants, raga scale membership without phrase grammar, or playback success alone MUST NOT be called complete singing intelligence. Accounts, cloud sync, analytics, remote voice, audio upload, voice cloning, public sharing and accompaniment are out of scope absent separate authorization/specification.
 
 ## 2. System invariants
@@ -99,6 +166,8 @@ Vedic parser must not classify all U+1CD0..U+1CFF as one pitch accent. Distingui
 
 Corpus: implemented vowels/matras, quantity, aspiration/voicing, clusters, anusvara/chandrabindu/visarga/avagraha/danda, sandhi with provenance, metre mapping, supported Vedic marks, malformed/unsupported cases and expert-reviewed ślokas/mantras/stotras/Vedic passages.
 
+For every applicable Sanskrit/Vedic pronunciation, recitation or metre rule, add the source provenance and profile limitations required by Section 1.3. A rule from a Śikṣā, Prātiśākhya, Vyākaraṇa, Chandas or branch-specific teaching text MUST be tied to its exact passage and tradition; do not infer a universal rule from a single text or recension.
+
 ## 7. Hindi G2P and schwa
 Declare standard/register/dialect limits; do not imply all dialects/loanwords/proper names. Schwa is not “delete every final a”; it depends on phonology, syllable structure, morphology, lexical identity and exceptions [3][4][5].
 
@@ -110,7 +179,7 @@ Use deterministic staged rules + reviewed lexicon/morphology (e.g. finite-state 
 Prosody converts language analysis to syllable/phrase timing; music fits a selected tradition. Validate Sanskrit metre; do not assume every śloka is Anuṣṭubh or mantra is metrical song. Vedic pāṭha is not Hindustani song. Hindi lyrics require composition-aware stress/phrase/melisma. Do not truncate stop closure, aspiration or vowel nucleus.
 
 ## 9. Hindustani raga grammar
-A raga is more than a scale. Profile defines tonic-relative swara/tuning/shruti, aroha/avaroha, chalan/pakad, vadi/samvadi/nyas, weak/omitted/forbidden/context-limited notes, approach/departure, phrase boundaries, permitted ornaments, source/version/reviewer/exceptions. Allied ragas may share notes yet differ in characteristic phrase grammar [6][7].
+A raga is more than a scale. Profile defines tonic-relative swara/tuning/shruti, aroha/avaroha, chalan/pakad, vadi/samvadi/nyas, weak/omitted/forbidden/context-limited notes, approach/departure, phrase boundaries, permitted ornaments, source/version/reviewer/exceptions. Allied ragas may share notes yet differ in characteristic phrase grammar [6][7]. Every encoded raga/tala/ornament rule drawn from a grantha or teaching lineage MUST carry the Section 1.3 provenance, profile boundary, exceptions and regression fixtures; theoretical sources and living performance practice must not be conflated.
 
 Use stateful phrase/constraint planning, not random scale-note selection. State may include direction/register, previous/candidate swara, motif position, nyas eligibility, style and ornament constraints. Invalid transition is rejected; no continuation returns RAGA_PLAN_UNSATISFIABLE, never arbitrary note.
 
@@ -233,6 +302,10 @@ Initial capability status is NOT_VERIFIED unless separate reproducible evidence 
 |---|---|---|---|
 | SCOPE-01 | Sanskrit/Hindi only | UI/API/provider assertions | LOCKED |
 | SCOPE-02 | no pretrained/neural/cloud voice | source/dependency/runtime audit | REQUIRED |
+| RESEARCH-01 | researched, scope-complete algorithms | source/decision record, math/bounds, expert review | NOT_VERIFIED |
+| GRANTHA-01 | applicable grantha/tradition rules codified | exact passage provenance + rule code + positive/negative fixtures | NOT_VERIFIED |
+| CODE-INTEGRITY-01 | zero fake production code | static audit + runtime/integration tests; mocks isolated | REQUIRED |
+| FILE-COMPLETE-01 | every production file implements its declared responsibility | API/call-graph/tests/failure/cleanup review | NOT_VERIFIED |
 | TEXT-01 | source/span preservation | Unicode corpus | NOT_VERIFIED |
 | LANG-SA-01 | Sanskrit phoneme/akshara | reviewed corpus | NOT_VERIFIED |
 | LANG-SA-02 | sandhi/pada | rule trace/fixtures | NOT_VERIFIED |
