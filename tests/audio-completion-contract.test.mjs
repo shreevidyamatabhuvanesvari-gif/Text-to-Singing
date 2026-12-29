@@ -7,7 +7,7 @@ import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const engineSource = await readFile(path.join(root, "assets/js/engines/vocal-singing-engine.js"), "utf8");
-const providerSource = await readFile(path.join(root, "assets/js/engines/local-female-singing-provider.js"), "utf8");
+const providerSource = await readFile(path.join(root, "assets/js/engines/combined-singing-support.js"), "utf8");
 const orchestratorSource = await readFile(path.join(root, "assets/js/engines/text-to-singing-engine.js"), "utf8");
 
 const indexHtml = await readFile(path.join(root, "index.html"), "utf8");
@@ -103,9 +103,11 @@ test("adaptive female-register DSP source replaces the previous LF source", () =
 test("the UI and provider imports use cache-busted engine versions", () => {
   assert.ok(indexHtml.includes('text-to-singing-engine.js?v=20261229-02'));
   assert.ok(indexHtml.includes('combined-singing-support.js?v=20261230-01'));
-  assert.ok(indexHtml.includes('combined-female-singing-engine.js?v=20261230-01'));
-  assert.ok(indexHtml.includes('local-tts-pcm-engine.js?v=20261230-01'));
-  assert.ok(providerSource.includes('vocal-singing-engine.js?v=20261229-02'));
+  assert.ok(providerSource.includes('combined-female-singing-engine.js?v=20261230-01'));
+  assert.ok(providerSource.includes('local-tts-pcm-engine.js?v=20261230-01'));
+  assert.match(providerSource, /createLocalTtsEngine/);
+  assert.match(providerSource, /createPCMAudioBridge/);
+  assert.match(providerSource, /createVocalSingingEngine/);
 });
 
 function createOrchestrator() {
