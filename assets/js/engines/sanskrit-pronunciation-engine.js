@@ -14,8 +14,7 @@ export function analyzeSanskritText(input,options={}){
  const push=(event,start,end)=>events.push(Object.freeze({...event,sourceStart:start,sourceEnd:end}));
  while(i<chars.length){
   const start=offset,c=chars[i];
-  if(/\s/u.test(c)){let j=i+1;while(j<chars.length&&/\s/u.test(chars[j]))j++;const value=chars.slice(i,j).join("");push({type:"pause",reason:/[\r
-]/u.test(value)?"line":"word",source:value},start,start+value.length);offset+=value.length;i=j;continue;}
+  if(/\s/u.test(c)){let j=i+1;while(j<chars.length&&/\s/u.test(chars[j]))j++;const value=chars.slice(i,j).join("");push({type:"pause",reason:/[\r\n]/u.test(value)?"line":"word",source:value},start,start+value.length);offset+=value.length;i=j;continue;}
   if(isPause(c)){const reason=c==="।"?"danda":c==="॥"?"double-danda":"punctuation";push({type:"pause",reason,source:c},start,start+1);offset++;i++;continue;}
   if(isVowel(c)){
    let j=i+1,nasal=false,visarga=false,vedicMarks=[];
