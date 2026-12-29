@@ -5,7 +5,6 @@
  */
 const INDEPENDENT=Object.freeze({"अ":"a","आ":"aa","इ":"i","ई":"ii","उ":"u","ऊ":"uu","ऋ":"vocalicR","ॠ":"vocalicRR","ऌ":"vocalicR","ॡ":"vocalicRR","ए":"e","ऐ":"ai","ओ":"o","औ":"au","ॐ":"o"});
 const MATRAS=Object.freeze({"ा":"aa","ि":"i","ी":"ii","ु":"u","ू":"uu","ृ":"vocalicR","ॄ":"vocalicRR","ॢ":"vocalicR","ॣ":"vocalicRR","े":"e","ै":"ai","ो":"o","ौ":"au"});
-const VEDIC=Object.freeze(Object.fromEntries(Array.from({length:43},(_,i)=>[String.fromCodePoint(0x1cd0+i),VEDIC_KIND[String.fromCodePoint(0x1cd0+i)]||"vedic-mark"])));
 const VEDIC_KIND=Object.freeze({
   "॑":"udatta-accent","॒":"anudatta-accent","᳚":"svarita-accent",
   "᳐":"vedic-recitation-mark","᳑":"vedic-recitation-mark","᳒":"vedic-recitation-mark","᳓":"vedic-recitation-mark",
@@ -21,6 +20,8 @@ const VEDIC_KIND=Object.freeze({
   "᳸":"vedic-recitation-mark","᳹":"vedic-recitation-mark","ᳺ":"vedic-recitation-mark","᳻":"vedic-recitation-mark",
   "᳼":"vedic-recitation-mark","᳽":"vedic-recitation-mark","᳾":"vedic-recitation-mark","᳿":"vedic-recitation-mark"
 });
+const VEDIC=Object.freeze(Object.fromEntries(Array.from({length:43},(_,i)=>[String.fromCodePoint(0x1cd0+i),VEDIC_KIND[String.fromCodePoint(0x1cd0+i)]||"vedic-mark"])));
+
 const CONSONANT=/^[क-हक़-य़ॹ-ॿ]$/u, MARK=/^[ंःँऽ]$/u, VIRAMA="्", NUKTA="़";
 const isConsonant=c=>CONSONANT.test(c),isVowel=c=>Object.hasOwn(INDEPENDENT,c),isMatra=c=>Object.hasOwn(MATRAS,c),isVedic=c=>Object.hasOwn(VEDIC,c);
 const isPause=c=>"।॥".includes(c)||/[,;:!?—–-]/u.test(c);
