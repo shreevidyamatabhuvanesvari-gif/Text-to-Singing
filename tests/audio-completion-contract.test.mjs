@@ -47,11 +47,11 @@ test("Sanskrit plan retains akshara identity and exact UTF-16 source spans", () 
   assert.ok(events.every(event => event.type === "akshara"));
 });
 
-test("unsupported vowel profiles fail closed instead of becoming schwa", () => {
+test("unsupported Sanskrit characters fail closed", () => {
   const engine = engineModule.createVocalSingingEngine({ target: {} });
   assert.throws(
-    () => engine.prepareText("ऌ", { language: "sa" }),
-    error => error.code === "UNSUPPORTED_VOWEL_PROFILE"
+    () => engine.prepareText("A", { language: "sa" }),
+    error => error.code === "SANSKRIT_UNSUPPORTED_INPUT"
   );
 });
 
@@ -68,7 +68,7 @@ test("waveguide self-test no longer returns a hard-coded success", () => {
 });
 
 test("adaptive female-register DSP source replaces the previous LF source", () => {
-  assert.match(engineSource, /VOCAL_SINGING_ENGINE_VERSION = "0\.9\.0"/);
+  assert.match(engineSource, /VOCAL_SINGING_ENGINE_VERSION = "0\\.10\\.0"/);
   assert.match(engineSource, /function createNaturalGlottalTable/);
   assert.match(engineSource, /cycleJitterCents/);
   assert.match(engineSource, /cycleGain/);
