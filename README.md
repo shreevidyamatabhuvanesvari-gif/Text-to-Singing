@@ -393,9 +393,10 @@ Engine, provider, orchestrator और UI को एक ही documented contrac
 - आधुनिक browser जिसमें JavaScript ES modules और Web Audio API उपलब्ध हों।
 - AudioWorklet support वांछनीय है; fallback path को भी अलग जाँचना चाहिए।
 - Python 3 जैसा static HTTP server।
+- Node.js 22 और npm — automated test tooling के लिए।
 - AudioContext को user gesture से resume/start करने की browser अनुमति।
 
-वर्तमान repository में package.json, npm scripts या formal build command नहीं है। इसलिए npm install, npm run build अथवा npm test को मौजूदा setup का हिस्सा न मानें।
+Application अभी static browser app है और इसके लिए bundler/build command नहीं है। Automated testing के लिए package.json में Node contract tests और Playwright 1.66.1 आधारित Chromium tests के scripts हैं। Playwright केवल development/test dependency है, production audio engine dependency नहीं।
 
 ### 11.2 Repository clone करें
 
@@ -435,6 +436,40 @@ ES modules और dynamic imports की विश्वसनीय जाँ�
 
 **सीमा:** P1 completion-contract mismatch का सुधार अभी feature branch पर है। Merge और deployment के बाद browser cache clear/reload तथा वास्तविक playback validation आवश्यक होगी।
 
+### 11.5 Automated test setup
+
+Repository की root directory में dependencies स्थापित करें:
+
+~~~bash
+npm install --no-package-lock --no-audit --no-fund
+npx playwright install chromium
+~~~
+
+Chromium browser test के लिए port 4173 पर local HTTP server शुरू करें:
+
+Linux/macOS:
+
+~~~bash
+python3 -m http.server 4173 --bind 127.0.0.1
+~~~
+
+Windows:
+
+~~~powershell
+py -m http.server 4173 --bind 127.0.0.1
+~~~
+
+दूसरे terminal में चलाएँ:
+
+~~~bash
+npm run test:contract
+npm run test:browser
+~~~
+
+npm run test:browser पहले से चल रहे server को http://127.0.0.1:4173 पर उपयोग करता है। npm run test:all दोनों suites चलाता है और उसे भी यही server चाहिए। GitHub Actions अपना server और Chromium environment स्वयं शुरू करता है।
+
+Browser suite AudioWorklet, oscillator fallback, non-silent Web Audio graph output, दो पंक्तियों के क्रम, voice-character DSP stage activation और Escape cancellation जाँचती है। यह microphone/speaker loopback, मानव द्वारा सुनी गई आवाज़, महिला-स्वर की पहचान या naturalness की subjective पुष्टि नहीं करती।
+
 ## 12. वर्तमान परीक्षण व्यवस्था और गुणवत्ता सत्यापन
 
 ### 12.1 मौजूदा परीक्षण स्थिति
@@ -446,9 +481,10 @@ ES modules और dynamic imports की विश्वसनीय जाँ�
 - Vocal-tract और voice-character modules में भी self-test functions हैं; उनकी मौजूदगी अपने-आप उनके runtime में चलने का प्रमाण नहीं।
 - कुछ self-tests numerical/source-level checks हैं, वास्तविक browser audio graph या perceptual singing quality का पूर्ण प्रमाण नहीं।
 - Waveguide connection से संबंधित एक source-level test helper के hard-coded true पर निर्भर है; इसे वास्तविक graph/connection test से बदलना चाहिए।
-- Repository में package.json, dedicated automated functional-test suite या tracked custom CI test workflow नहीं मिला।
-- GitHub Pages का dynamic deployment workflow मौजूद रहा है, लेकिन वह functional audio test suite नहीं है।
-- इस README audit/update के समय वास्तविक browser playback या listening test नहीं चलाया गया।
+- Repository में अब package.json, Node contract suite और Playwright/Chromium browser suite है। ये परीक्षण इसी feature branch के test harness का हिस्सा हैं।
+- tests/browser/audio-playback.spec.mjs AudioWorklet और oscillator fallback पर non-silent audio graph output, multi-line order और cancellation जाँचती है।
+- GitHub Actions workflow में contract तथा browser jobs configured हैं; इस test harness के नए commit का CI result अभी pending है।
+- Browser graph में non-silent samples मिलना वास्तविक speaker loopback या महिला गायन की naturalness का प्रमाण नहीं है। Perceptual listening evaluation अलग से आवश्यक है।
 
 ### 12.2 आवश्यक test layers
 
@@ -457,7 +493,7 @@ ES modules और dynamic imports की विश्वसनीय जाँ�
 | Unit | tokenizer, phonetic rules, vowel profiles, DSP bounds और duration planning |
 | Contract | engine/provider/orchestrator result shape, error semantics और session state |
 | Integration | single-line, multi-line, cancellation, timeout और fallback |
-| Browser | AudioContext, AudioWorklet, audio playback, UI readiness और recovery |
+| Browser | Chromium AudioWorklet/fallback, non-silent output, multi-line order, cancellation और UI completion |
 | Linguistic | वास्तविक शब्द, वाक्य, भाषा-विशिष्ट नियम और exceptions |
 | Musicological | raga/taal/style rules और विशेषज्ञ समीक्षा |
 | Listening | pronunciation, stability, naturalness, expression और style fidelity |
@@ -532,7 +568,7 @@ ES modules और dynamic imports की विश्वसनीय जाँ�
 
 ## 15. Deployment, release और संचालन
 
-वर्तमान repository static browser application के रूप में structured है। Root listing में package.json तथा tracked .github/workflows directory नहीं मिली। GitHub Pages dynamic build-and-deployment workflow का historical run उपलब्ध है।
+वर्तमान repository static browser application के रूप में structured है; application bundler/build pipeline नहीं है। Feature branch में automated testing के लिए package.json, Playwright config और tracked GitHub Actions workflow जोड़े गए हैं। GitHub Pages dynamic deployment का historical run उपलब्ध है।
 
 28 दिसंबर 2026 के run #27 ने source commit 151d5d8d9dd8901efdab5db9907b65acdfd176b2 के लिए build/deployment success दिखाया था:
 
@@ -630,11 +666,11 @@ Monitoring, uptime या incident response का दावा तभी कर
 
 | Gate | आवश्यक प्रमाण | 28 Dec 2026 स्थिति |
 |---|---|---|
-| 0. Audio completion contract | contract, unit, integration, browser tests | **IN_PROGRESS** — code + regression tests branch पर; CI/browser evidence शेष |
+| 0. Audio completion contract | contract, unit, integration, browser tests | **IN_PROGRESS** — Node contract CI passed; Chromium browser suite configured, new run pending |
 | 1. Sanskrit/Hindi engines | पृथक specs, corpora, expert review | **NOT STARTED** |
 | 2. Prosody/music planner | rule tests, expert review, integrated output | **NOT STARTED** |
 | 3. Vocal/perceptual quality | model validation, blind listening report | **NOT STARTED** |
-| 4. Browser/device matrix | per-environment end-to-end evidence | **NOT STARTED** |
+| 4. Browser/device matrix | per-environment end-to-end evidence | **IN_PROGRESS** — Linux Chromium integration suite added; CI result pending; target-device matrix शेष |
 | 5. Production release | CI, security, accessibility, staging, rollback | **NOT STARTED** |
 
 ये status code snapshot के audit पर आधारित हैं। इन्हें तभी बदलें जब काम वास्तव में किया जाए और reproducible evidence उसी commit/version से जुड़ा हो। Source inspection या documentation update से gate VERIFIED नहीं होता।
@@ -671,10 +707,10 @@ Code या architecture बदलने से पहले AGENTS.md पढ़
 | Runtime | JavaScript और browser Web APIs |
 | UI language choices | Sanskrit और Hindi |
 | Audio path | Local Web Audio DSP |
-| Package manifest | package.json नहीं मिला |
-| Tracked custom test workflow | audit में नहीं मिला |
-| Automated functional suite | audit में नहीं मिली |
-| Browser/device support matrix | प्रकाशित नहीं |
+| Package manifest | package.json — pinned Playwright test dependency |
+| Tracked custom test workflow | audio-completion-contract.yml — contract और Chromium jobs |
+| Automated functional suite | Node contract tests + Chromium browser audio integration tests |
+| Browser/device support matrix | व्यापक matrix प्रकाशित नहीं; CI केवल Linux Chromium को जाँचती है |
 | Complete raga/taal engine | उपलब्ध नहीं |
 | Audio upload UI | उपलब्ध नहीं |
 | Audio export workflow | उपलब्ध होने की पुष्टि नहीं |
