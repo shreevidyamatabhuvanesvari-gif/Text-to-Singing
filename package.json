@@ -1,0 +1,14 @@
+{
+  "name": "text-to-singing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "npm run test:contract",
+    "test:contract": "node --test tests/audio-completion-contract.test.mjs",
+    "test:browser": "playwright test",
+    "test:all": "npm run test:contract && npm run test:browser"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

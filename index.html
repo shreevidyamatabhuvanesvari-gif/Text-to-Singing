@@ -204,7 +204,7 @@
     <p class="footnote" id="engineNote">स्थानीय गायन इंजन लोड होता है; वास्तविक गायन के लिए सत्यापित ऑफ़लाइन मधुर महिला-स्वर प्रदाता आवश्यक है। प्रदाता उपलब्ध न होने पर App नकली आवाज़ नहीं चलाएगा।</p>
   </main>
 
-  <script src="./assets/js/engines/text-to-singing-engine.js"></script>
+  <script src="./assets/js/engines/text-to-singing-engine.js?v=20261229-01"></script>
   <script>
     "use strict";
     (() => {
@@ -702,7 +702,7 @@
         })
       });
 
-      import("./assets/js/engines/local-female-singing-provider.js?v=20261228-02")
+      import("./assets/js/engines/local-female-singing-provider.js?v=20261229-01")
         .then(markModuleLoaded)
         .catch(markModuleFailure);
     })();

@@ -5,7 +5,8 @@
  *
  * This module coordinates an explicitly registered local female singing
  * provider. singLine() must resolve only after the line's audio has finished
- * and must return { completed: true }. This module does not synthesize or fake
+ * and return { status: "completed", completed: true, cancelled: false }.
+ * This module does not synthesize or fake
  * audio by itself.
  */
 (function attachTextToSingingEngine(root) {
@@ -258,7 +259,7 @@
       try {
         for (var index = 0; index < lines.length; index += 1) {
           if (session.stopped || controller.signal.aborted) {
-            return Object.freeze({ completed: false, cancelled: true, sessionId: session.id });
+            return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, sessionId: session.id });
           }
           var line = lines[index];
           session.currentLine = line;
@@ -285,16 +286,20 @@
           }));
 
           if (session.stopped || controller.signal.aborted) {
-            return Object.freeze({ completed: false, cancelled: true, sessionId: session.id });
+            return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, sessionId: session.id });
           }
-          if (!providerResult || providerResult.completed !== true) {
-            throw makeError("LINE_NOT_COMPLETED", "The local singing provider did not explicitly confirm audio completion for line " + line.lineIndex + ".");
+          if (!providerResult || providerResult.schemaVersion !== 1 || providerResult.status !== "completed" ||
+              providerResult.completed !== true || providerResult.cancelled !== false) {
+            throw makeError("LINE_COMPLETION_CONTRACT_VIOLATION",
+              "The local singing provider returned an invalid completion result for line " + line.lineIndex + ".");
           }
         }
 
         session.finished = true;
         if (activeSession === session) activeSession = null;
         var summary = Object.freeze({
+          schemaVersion: 1,
+          status: "completed",
           completed: true,
           cancelled: false,
           sessionId: session.id,
@@ -308,13 +313,15 @@
         if (session.stopped || controller.signal.aborted) {
           session.finished = true;
           if (activeSession === session) activeSession = null;
-          return Object.freeze({ completed: false, cancelled: true, sessionId: session.id });
+          return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, sessionId: session.id });
         }
         session.finished = true;
         if (activeSession === session) activeSession = null;
+        var causeMessage = error && typeof error.message === "string" ? error.message : String(error || "Unknown provider error");
+        var causeCode = error && typeof error.code === "string" ? " [" + error.code + "]" : "";
         var engineError = error && error.name === "TextToSingingEngineError"
           ? error
-          : makeError("PROVIDER_FAILED", "The local singing provider failed.", error);
+          : makeError("PROVIDER_FAILED", "The local singing provider failed" + causeCode + ": " + causeMessage, error);
         if (isFunction(onError)) {
           try { onError(engineError); } catch (_) { /* keep the provider failure as primary */ }
         }

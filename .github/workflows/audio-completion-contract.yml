@@ -1,0 +1,65 @@
+name: Audio Completion and Browser Validation
+
+'on':
+  push:
+    branches:
+      - main
+      - fix/audio-completion-contract-20261228
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  audio-completion-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run contract regression tests
+        run: npm run test:contract
+
+  browser-audio-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned test dependencies
+        run: npm install --no-package-lock --no-audit --no-fund
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Start the static application server
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/text-to-singing-http.log 2>&1 &
+          echo $! > /tmp/text-to-singing-http.pid
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/text-to-singing-http.log
+          exit 1
+      - name: Run Chromium audio integration tests
+        run: npm run test:browser
+      - name: Upload browser traces and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chromium-audio-validation
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14

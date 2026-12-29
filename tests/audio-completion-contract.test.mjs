@@ -1,0 +1,162 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import path from "node:path";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const engineSource = await readFile(path.join(root, "assets/js/engines/vocal-singing-engine.js"), "utf8");
+const providerSource = await readFile(path.join(root, "assets/js/engines/local-female-singing-provider.js"), "utf8");
+const orchestratorSource = await readFile(path.join(root, "assets/js/engines/text-to-singing-engine.js"), "utf8");
+
+const indexHtml = await readFile(path.join(root, "index.html"), "utf8");
+
+const engineModule = await import(pathToFileURL(path.join(root, "assets/js/engines/vocal-singing-engine.js")).href + "?contract-test=1");
+const engineSelfTest = engineModule.selfTest();
+
+
+
+test("the real vocal engine self-test passes in Node runtime", () => {
+  assert.equal(engineSelfTest.status, "PASSED",
+    JSON.stringify(engineSelfTest.checks.filter(check => !check.passed)));
+  assert.equal(engineSelfTest.failed, 0);
+  assert.ok(engineSelfTest.total >= 20);
+});
+
+test("adaptive female-register DSP source replaces the previous LF source", () => {
+  assert.match(engineSource, /VOCAL_SINGING_ENGINE_VERSION = "0\.9\.0"/);
+  assert.match(engineSource, /function createNaturalGlottalTable/);
+  assert.match(engineSource, /cycleJitterCents/);
+  assert.match(engineSource, /cycleGain/);
+  assert.match(engineSource, /const VIBRATO_WAVEFORM = "sine"/);
+  assert.doesNotMatch(engineSource, /createLFGlottalTable/);
+});
+
+test("the UI and provider imports use cache-busted engine versions", () => {
+  assert.ok(indexHtml.includes('text-to-singing-engine.js?v=20261229-01'));
+  assert.ok(indexHtml.includes('local-female-singing-provider.js?v=20261229-01'));
+  assert.ok(providerSource.includes('vocal-singing-engine.js?v=20261229-01'));
+});
+
+function createOrchestrator() {
+  const window = { AbortController };
+  vm.runInNewContext(orchestratorSource, { window, AbortController, Promise, Object, Array, Error, String, Boolean });
+  return window.TextToSingingEngine;
+}
+
+function provider(singLine) {
+  return {
+    id: "test-provider",
+    local: true,
+    offline: true,
+    capabilities: {
+      output: "singing",
+      voiceGender: "female",
+      voiceStyle: "melodic",
+      languages: ["sa", "hi"]
+    },
+    singLine
+  };
+}
+
+test("AudioWorklet natural completion uses canonical success fields", () => {
+  assert.match(engineSource, /schemaVersion: 1,\s+status: "completed",\s+completed: true,\s+cancelled: false,\s+syllables: run\.plan\.syllableCount/);
+});
+
+test("oscillator fallback natural completion uses canonical success fields", () => {
+  assert.match(engineSource, /schemaVersion: 1,\s+status: "completed",\s+completed: true,\s+cancelled: false,\s+syllables: syllableCounter/);
+});
+
+test("engine cancellation is not reported as successful completion", () => {
+  assert.match(engineSource, /schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: "user"/);
+});
+
+test("engine failures are not reported as completion", () => {
+  assert.match(engineSource, /schemaVersion: 1, status: "failed", completed: false, cancelled: false, reason:/);
+});
+
+test("provider rejects engine results that violate the canonical contract", () => {
+  assert.match(providerSource, /result\.schemaVersion !== 1 \|\| result\.status !== "completed" \|\| result\.completed !== true \|\| result\.cancelled !== false/);
+  assert.match(providerSource, /ENGINE_COMPLETION_CONTRACT_VIOLATION/);
+});
+
+
+test("provider forwards the complete canonical result to the orchestrator", () => {
+  assert.ok(providerSource.includes('return Object.freeze({ schemaVersion: 1, status: "completed", completed: true, cancelled: false, lineIndex: request.lineIndex })'));
+});
+
+test("provider reports cancellation using the canonical cancellation result", () => {
+  assert.ok(providerSource.includes('return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true })'));
+});
+
+test("orchestrator accepts only canonical completed provider results", async () => {
+  const api = createOrchestrator();
+  api.registerProvider(provider(async () => ({ schemaVersion: 1, status: "completed", completed: true, cancelled: false })));
+  const result = await api.sing({ text: "नमः शिवाय", language: "sa" });
+  assert.equal(result.schemaVersion, 1);
+  assert.equal(result.status, "completed");
+  assert.equal(result.completed, true);
+  assert.equal(result.cancelled, false);
+  assert.equal(result.lineCount, 1);
+});
+
+test("orchestrator completes every line sequentially", async () => {
+  const api = createOrchestrator();
+  const seen = [];
+  api.registerProvider(provider(async request => {
+    seen.push(request.text);
+    return { schemaVersion: 1, status: "completed", completed: true, cancelled: false };
+  }));
+  const result = await api.sing({ text: "पहली पंक्ति\nदूसरी पंक्ति", language: "hi" });
+  assert.deepEqual(seen, ["पहली पंक्ति", "दूसरी पंक्ति"]);
+  assert.equal(result.lineCount, 2);
+  assert.equal(result.completed, true);
+});
+
+test("orchestrator rejects legacy ended-only results", async () => {
+  const api = createOrchestrator();
+  api.registerProvider(provider(async () => ({ status: "ended" })));
+  await assert.rejects(
+    api.sing({ text: "नमः", language: "sa" }),
+    error => error.code === "LINE_COMPLETION_CONTRACT_VIOLATION"
+  );
+});
+
+test("orchestrator rejects contradictory completion flags", async () => {
+  const api = createOrchestrator();
+  api.registerProvider(provider(async () => ({ schemaVersion: 1, status: "completed", completed: true, cancelled: true })));
+  await assert.rejects(
+    api.sing({ text: "नमः", language: "sa" }),
+    error => error.code === "LINE_COMPLETION_CONTRACT_VIOLATION"
+  );
+});
+
+test("orchestrator preserves the original provider failure detail", async () => {
+  const api = createOrchestrator();
+  api.registerProvider(provider(async () => {
+    const error = new Error("AudioContext could not resume");
+    error.code = "AUDIO_CONTEXT_NOT_RUNNING";
+    throw error;
+  }));
+  await assert.rejects(
+    api.sing({ text: "नमः", language: "sa" }),
+    error => error.code === "PROVIDER_FAILED" &&
+      error.message.includes("AUDIO_CONTEXT_NOT_RUNNING") &&
+      error.message.includes("AudioContext could not resume") &&
+      error.cause.code === "AUDIO_CONTEXT_NOT_RUNNING"
+  );
+});
+
+test("orchestrator does not report success after provider rejection", async () => {
+  const api = createOrchestrator();
+  api.registerProvider(provider(async () => {
+    const error = new Error("simulated audio failure");
+    error.code = "AUDIO_FAILED";
+    throw error;
+  }));
+  await assert.rejects(
+    api.sing({ text: "नमः", language: "sa" }),
+    error => error.code === "PROVIDER_FAILED"
+  );
+});

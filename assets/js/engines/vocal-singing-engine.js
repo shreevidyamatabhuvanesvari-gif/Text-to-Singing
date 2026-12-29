@@ -7,21 +7,21 @@ import {
   selfTest as femaleVoiceProfileAnalyzerSelfTest
 } from "./female-voice-profile-analyzer.js";
 
-/* Swar-Sadhika — Human Vocal Source-Filter Singing Engine (Part 2)
- * Version 0.8.0: LF source-filter, vocal-tract waveguide and model-free female
- * voice-character post-processing with delay-line pitch shift and spectral shaping.
+/* Swar-Sadhika — Adaptive Natural Vocal Source-Filter Singing Engine (Part 2)
+ * Version 0.9.0: differentiated smooth glottal-flow source, harmonic spectral tilt,
+ * cycle-level jitter/shimmer, aspiration noise and dynamic vocal-tract articulation.
  * Entirely local Web Audio DSP. No neural model, remote API, server, fetch, or model download.
- * The source is an LF-based physical approximation, not a recording or a guarantee of human indistinguishability.
+ * This is a controllable acoustic approximation; it does not clone a singer or guarantee human indistinguishability.
  */
 
-export const VOCAL_SINGING_ENGINE_VERSION = "0.8.0";
+export const VOCAL_SINGING_ENGINE_VERSION = "0.9.0";
 export const SWR_VOCAL_SINGING_ENGINE_ID = "SWR-VOCAL-SINGING-ENGINE-P2-01";
 
-const ENGINE_ARCHITECTURE = "human-vocal-source-filter";
-const OUTPUT_MODE_COMPAT = "model-free-adaptive-glottal-formant-dsp";
-const WORKLET_PROCESSOR_NAME = "swar-sadhika-lf-source-filter-source";
-const VIBRATO_WAVEFORM = "triangle";
-const PERFORMANCE_MODULATION = "cycle-jitter-vibrato-amplitude-formant-motion";
+const ENGINE_ARCHITECTURE = "adaptive-natural-harmonic-noise-female-source-filter";
+const OUTPUT_MODE_COMPAT = "model-free-adaptive-natural-harmonic-noise-dsp";
+const WORKLET_PROCESSOR_NAME = "swar-sadhika-natural-vocal-source";
+const VIBRATO_WAVEFORM = "sine";
+const PERFORMANCE_MODULATION = "cycle-jitter-shimmer-aspiration-vibrato-dynamic-formants";
 const DEFAULT_MELODY = Object.freeze([0, 2, 4, 5, 7, 5, 4, 2]);
 
 // Approximate feminine-register Sanskrit vowel targets. These are adjustable
@@ -89,7 +89,7 @@ function consonantNoiseProfile(onset) {
 }
 
 export function tokenizeSanskritForSinging(input) {
-  const text = String(input == null ? "" : input).normalize("NFC");
+  const text = String(input == null ? "" : input);
   const chars = Array.from(text);
   const events = [];
   let index = 0;
@@ -180,69 +180,82 @@ function noteFrequency(baseFrequency, semitones) {
 }
 
 /*
- * A discretised LF-parameterised differentiated glottal-flow pulse.
- * The open phase follows E0*exp(alpha*t)*sin(wg*t); the return phase is
- * an exponential return to closure. DC is removed and the cycle is normalised.
+ * Natural source approximation:
+ * Build a smooth glottal-flow pulse, differentiate it into voiced excitation,
+ * and apply a bounded harmonic spectral tilt from the optional singer profile.
  */
-function createLFGlottalTable(settings = {}, sampleCount = 2048) {
+function createNaturalGlottalTable(settings = {}, voiceProfile = null, sampleCount = 2048) {
   const count = Math.max(512, Math.min(4096, Math.floor(sampleCount)));
-  const openQuotient = safeNumber(settings.openQuotient, 0.62, 0.48, 0.82);
-  const peakRatio = safeNumber(settings.peakRatio, 0.44, 0.36, 0.49);
-  const damping = safeNumber(settings.glottalDamping, 2.15, 0.7, 4.5);
-  const openEnd = openQuotient;
-  const peakTime = openEnd * peakRatio;
-  const omega = Math.PI / (2 * peakTime);
-  const alpha = -damping / openEnd;
-  const endSine = Math.sin(omega * openEnd);
-  const safeEndSine = Math.abs(endSine) < 0.08 ? (endSine < 0 ? -0.08 : 0.08) : endSine;
-  const openScale = -1 / (Math.exp(alpha * openEnd) * safeEndSine);
-  const returnDuration = 1 - openEnd;
-  const epsilon = 6.2 / returnDuration;
-  const returnAreaScale = (1 - Math.exp(-epsilon * returnDuration)) / epsilon;
-  const table = new Float32Array(count);
-  let mean = 0;
+  const openQuotient = safeNumber(settings.openQuotient, 0.58, 0.46, 0.78);
+  const closingQuotient = safeNumber(settings.closingQuotient, 0.22, 0.10, 0.34);
+  const closeEnd = Math.min(0.96, openQuotient + closingQuotient);
+  const flow = new Float32Array(count);
+  const raw = new Float32Array(count);
 
   for (let i = 0; i < count; i += 1) {
     const phase = i / count;
-    let sample;
-    if (phase <= openEnd) {
-      sample = openScale * Math.exp(alpha * phase) * Math.sin(omega * phase);
-    } else {
-      const elapsed = phase - openEnd;
-      sample = -(Math.exp(-epsilon * elapsed) - Math.exp(-epsilon * returnDuration)) /
-        Math.max(1e-8, epsilon * returnAreaScale);
+    let value = 0;
+    if (phase < openQuotient) value = 0.5 * (1 - Math.cos(Math.PI * phase / openQuotient));
+    else if (phase < closeEnd) {
+      const closingPhase = (phase - openQuotient) / Math.max(1e-6, closeEnd - openQuotient);
+      value = 0.5 * (1 + Math.cos(Math.PI * closingPhase));
     }
-    table[i] = sample;
-    mean += sample;
+    flow[i] = value;
   }
 
+  let mean = 0;
+  for (let i = 0; i < count; i += 1) {
+    raw[i] = (flow[(i + 1) % count] - flow[i]) * count;
+    mean += raw[i];
+  }
   mean /= count;
+  for (let i = 0; i < count; i += 1) raw[i] -= mean;
+
+  const measuredSlope = voiceProfile && Number.isFinite(voiceProfile.spectralSlopeDbPerOctave)
+    ? voiceProfile.spectralSlopeDbPerOctave : -9;
+  const tiltDbPerOctave = safeNumber(settings.spectralTiltDbPerOctave, measuredSlope, -18, -3);
+  const harmonicLimit = Math.min(72, Math.floor(count / 2) - 1);
+  const real = new Float64Array(harmonicLimit + 1);
+  const imag = new Float64Array(harmonicLimit + 1);
+
+  for (let harmonic = 1; harmonic <= harmonicLimit; harmonic += 1) {
+    let cosine = 0;
+    let sine = 0;
+    const step = 2 * Math.PI * harmonic / count;
+    for (let sample = 0; sample < count; sample += 1) {
+      const angle = step * sample;
+      cosine += raw[sample] * Math.cos(angle);
+      sine -= raw[sample] * Math.sin(angle);
+    }
+    const tilt = Math.pow(10, (tiltDbPerOctave * Math.log2(harmonic)) / 20);
+    real[harmonic] = (2 * cosine / count) * tilt;
+    imag[harmonic] = (2 * sine / count) * tilt;
+  }
+
+  const table = new Float32Array(count);
+  let tableMean = 0;
+  for (let sample = 0; sample < count; sample += 1) {
+    let value = 0;
+    for (let harmonic = 1; harmonic <= harmonicLimit; harmonic += 1) {
+      const angle = 2 * Math.PI * harmonic * sample / count;
+      value += real[harmonic] * Math.cos(angle) - imag[harmonic] * Math.sin(angle);
+    }
+    table[sample] = value;
+    tableMean += value;
+  }
+  tableMean /= count;
   let peak = 0;
   for (let i = 0; i < count; i += 1) {
-    table[i] -= mean;
+    table[i] -= tableMean;
     peak = Math.max(peak, Math.abs(table[i]));
   }
-  const normalise = peak > 1e-8 ? 0.92 / peak : 1;
+  const normalise = peak > 1e-8 ? 0.88 / peak : 1;
   for (let i = 0; i < count; i += 1) table[i] *= normalise;
-
-  // A mild circular smoothing control adjusts source spectral brightness without
-  // flattening the glottal pulse or substituting a sawtooth oscillator.
-  const tilt = safeNumber(settings.spectralTilt, 1.12, 0.9, 1.55);
-  const smoothing = safeNumber(0.075 + (tilt - 1.12) * 0.075, 0.04, 0.04, 0.12);
-  if (smoothing > 0.04) {
-    const copy = new Float32Array(table.length);
-    for (let i = 0; i < count; i += 1) {
-      const previous = table[(i + count - 1) % count];
-      const next = table[(i + 1) % count];
-      copy[i] = table[i] * (1 - smoothing) + (previous + next) * (smoothing / 2);
-    }
-    table.set(copy);
-  }
   return table;
 }
 
-function makePeriodicWaveFromLFTable(context, table) {
-  const harmonicCount = Math.min(48, Math.floor((context.sampleRate * 0.46) / 170));
+function makePeriodicWaveFromTable(context, table) {
+  const harmonicCount = Math.min(72, Math.floor((context.sampleRate * 0.46) / 170));
   const real = new Float32Array(harmonicCount + 1);
   const imag = new Float32Array(harmonicCount + 1);
   const length = table.length;
@@ -261,14 +274,16 @@ function makePeriodicWaveFromLFTable(context, table) {
   return context.createPeriodicWave(real, imag, { disableNormalization: false });
 }
 
-const LF_WORKLET_SOURCE = `
-class SwarSadhikaLFSource extends AudioWorkletProcessor {
+
+const NATURAL_WORKLET_SOURCE = `
+class SwarSadhikaNaturalVocalSource extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     return [
       { name: "frequency", defaultValue: 246.94, minValue: 55, maxValue: 900, automationRate: "a-rate" },
       { name: "detune", defaultValue: 0, minValue: -80, maxValue: 80, automationRate: "a-rate" },
-      { name: "breathiness", defaultValue: 0.035, minValue: 0, maxValue: 0.16, automationRate: "a-rate" },
-      { name: "jitter", defaultValue: 1.1, minValue: 0, maxValue: 3, automationRate: "a-rate" }
+      { name: "breathiness", defaultValue: 0.045, minValue: 0, maxValue: 0.18, automationRate: "a-rate" },
+      { name: "jitter", defaultValue: 2.2, minValue: 0, maxValue: 6, automationRate: "k-rate" },
+      { name: "shimmer", defaultValue: 0.025, minValue: 0, maxValue: 0.10, automationRate: "k-rate" }
     ];
   }
   constructor(options) {
@@ -276,7 +291,8 @@ class SwarSadhikaLFSource extends AudioWorkletProcessor {
     const supplied = options && options.processorOptions && options.processorOptions.waveform;
     this.waveform = supplied && supplied.length > 16 ? supplied : new Float32Array([0]);
     this.phase = 0;
-    this.jitter = 0;
+    this.cycleJitterCents = 0;
+    this.cycleGain = 1;
     this.seed = 0x43a91f27;
     this.stopFrame = Infinity;
     this.finished = false;
@@ -284,6 +300,12 @@ class SwarSadhikaLFSource extends AudioWorkletProcessor {
       const data = event && event.data;
       if (data && data.type === "stopAt" && Number.isFinite(data.frame)) this.stopFrame = data.frame;
     };
+  }
+  randomSigned() {
+    this.seed ^= this.seed << 13;
+    this.seed ^= this.seed >>> 17;
+    this.seed ^= this.seed << 5;
+    return ((this.seed >>> 0) / 2147483648) - 1;
   }
   process(inputs, outputs, parameters) {
     const voice = outputs[0] && outputs[0][0];
@@ -293,6 +315,7 @@ class SwarSadhikaLFSource extends AudioWorkletProcessor {
     const detune = parameters.detune;
     const breathiness = parameters.breathiness;
     const jitter = parameters.jitter;
+    const shimmer = parameters.shimmer;
     const table = this.waveform;
     const tableLength = table.length;
     for (let i = 0; i < voice.length; i += 1) {
@@ -312,30 +335,28 @@ class SwarSadhikaLFSource extends AudioWorkletProcessor {
       const hz = frequency.length > 1 ? frequency[i] : frequency[0];
       const cents = detune.length > 1 ? detune[i] : detune[0];
       const airAmount = breathiness.length > 1 ? breathiness[i] : breathiness[0];
-      this.seed ^= this.seed << 13;
-      this.seed ^= this.seed >>> 17;
-      this.seed ^= this.seed << 5;
-      const random = ((this.seed >>> 0) / 2147483648) - 1;
-      const jitterRange = jitter.length > 1 ? jitter[i] : jitter[0];
-      const jitterLimit = Math.max(0, Math.min(3, jitterRange));
-      const actualHz = Math.max(55, Math.min(900, hz * Math.pow(2, (cents + this.jitter) / 1200)));
-      const tablePosition = this.phase * tableLength;
-      const index = Math.floor(tablePosition);
-      const fraction = tablePosition - index;
+      const jitterLimit = Math.max(0, Math.min(6, jitter[0]));
+      const shimmerAmount = Math.max(0, Math.min(0.10, shimmer[0]));
+      const actualHz = Math.max(55, Math.min(900,
+        hz * Math.pow(2, (cents + this.cycleJitterCents) / 1200)));
+      const position = this.phase * tableLength;
+      const index = Math.floor(position);
+      const fraction = position - index;
       const nextIndex = index + 1 === tableLength ? 0 : index + 1;
       const pulse = table[index] + (table[nextIndex] - table[index]) * fraction;
-      voice[i] = pulse * (0.72 + random * 0.0018);
+      voice[i] = pulse * this.cycleGain;
+      if (air) air[i] = this.randomSigned() * Math.max(0, airAmount) * 0.34;
       this.phase += actualHz / sampleRate;
       if (this.phase >= 1) {
         this.phase -= Math.floor(this.phase);
-        this.jitter = Math.max(-jitterLimit, Math.min(jitterLimit, this.jitter + random * jitterLimit * 0.12));
+        this.cycleJitterCents = this.randomSigned() * jitterLimit;
+        this.cycleGain = Math.max(0.82, Math.min(1.18, 1 + this.randomSigned() * shimmerAmount));
       }
-      if (air) air[i] = random * Math.max(0, airAmount) * 0.42;
     }
     return true;
   }
 }
-registerProcessor("swar-sadhika-lf-source-filter-source", SwarSadhikaLFSource);
+registerProcessor("swar-sadhika-natural-vocal-source", SwarSadhikaNaturalVocalSource);
 `;
 
 function createNoiseBuffer(context) {
@@ -415,7 +436,7 @@ export function createVocalSingingEngine(options = {}) {
     workletModulePromise = (async () => {
       let objectUrl = "";
       try {
-        const blob = new BlobCtor([LF_WORKLET_SOURCE], { type: "application/javascript" });
+        const blob = new BlobCtor([NATURAL_WORKLET_SOURCE], { type: "application/javascript" });
         objectUrl = URLCtor.createObjectURL(blob);
         await context.audioWorklet.addModule(objectUrl);
         workletModuleReady = true;
@@ -462,7 +483,11 @@ export function createVocalSingingEngine(options = {}) {
     const tempo = safeNumber(inputOptions.tempo, 1, 0.55, 1.7);
     const baseDuration = safeNumber(inputOptions.noteDurationMs, 420, 180, 900) / 1000 / tempo;
     const humanizeCents = safeNumber(inputOptions.humanizeCents,
-      sourceSettings ? sourceSettings.humanizeCents : 1.8, 0, 5);
+      sourceSettings ? sourceSettings.humanizeCents : 2.4, 0, 6);
+    const shimmer = safeNumber(inputOptions.shimmer,
+      sourceSettings && Number.isFinite(sourceSettings.shimmer) ? sourceSettings.shimmer : 0.025, 0, 0.10);
+    const spectralTiltDbPerOctave = safeNumber(inputOptions.spectralTiltDbPerOctave,
+      activeVoiceProfile ? activeVoiceProfile.spectralSlopeDbPerOctave : -9, -18, -3);
     const consonantDuration = safeNumber(inputOptions.finalConsonantDurationMs, 72, 35, 150) / 1000;
     const spectralTilt = safeNumber(inputOptions.spectralTilt,
       sourceSettings ? sourceSettings.spectralTilt : 1.12, 0.9, 1.55);
@@ -530,11 +555,14 @@ export function createVocalSingingEngine(options = {}) {
       totalDuration: duration,
       baseFrequency,
       tempo,
-      synthesisMode: "adaptive-glottal-formant-dsp",
+      synthesisMode: "adaptive-natural-harmonic-noise-dsp",
       architecture: ENGINE_ARCHITECTURE,
-      glottalSourceModel: "lf-parameterized-differentiated-glottal-flow",
+      glottalSourceModel: "differentiated-rosenberg-style-glottal-flow-with-harmonic-tilt",
       vocalTractModel: "dynamic-parallel-formant-resonators",
-      voiceQuality: Object.freeze({ spectralTilt, openQuotient, peakRatio, glottalDamping, breathiness, humanizeCents }),
+      voiceQuality: Object.freeze({
+        spectralTilt, openQuotient, closingQuotient: 0.22, peakRatio, glottalDamping,
+        breathiness, humanizeCents, shimmer, spectralTiltDbPerOctave
+      }),
       voiceProfile: activeVoiceProfile,
       sourceOscillators: 1,
       accompaniment: false,
@@ -576,7 +604,7 @@ export function createVocalSingingEngine(options = {}) {
     await audio.resume();
     if (audio.state !== "running") throw new Error("AudioContext शुरू नहीं हुआ; स्क्रीन पर Play दबाकर पुनः प्रयास करें।");
 
-    const table = createLFGlottalTable(plan.voiceQuality);
+    const table = createNaturalGlottalTable(plan.voiceQuality, plan.voiceProfile);
     const workletReady = await ensureWorkletModule();
     try {
       vocalTractEngine = await createFemaleVocalTractEngine({ context: audio, target: host, initialVowel: "a" });
@@ -628,7 +656,7 @@ export function createVocalSingingEngine(options = {}) {
           });
           frequencyParam = voiceSource.parameters.get("frequency");
           detuneParam = voiceSource.parameters.get("detune");
-          if (!frequencyParam || !detuneParam) throw new Error("LF AudioWorklet parameters unavailable");
+          if (!frequencyParam || !detuneParam) throw new Error("Natural vocal-source AudioWorklet parameters unavailable");
           usingWorklet = true;
         } catch (error) {
           workletFailure = String(error && error.message || error || "AudioWorklet node unavailable");
@@ -638,7 +666,7 @@ export function createVocalSingingEngine(options = {}) {
 
       if (!voiceSource) {
         voiceSource = audio.createOscillator();
-        voiceSource.setPeriodicWave(makePeriodicWaveFromLFTable(audio, table));
+        voiceSource.setPeriodicWave(makePeriodicWaveFromTable(audio, table));
         frequencyParam = voiceSource.frequency;
         detuneParam = voiceSource.detune;
       }
@@ -706,7 +734,10 @@ export function createVocalSingingEngine(options = {}) {
         voiceSource.port.onmessage = event => {
           if (event && event.data && event.data.type === "ended" && active === run) {
             completeRun(run, {
-              status: "ended",
+              schemaVersion: 1,
+              status: "completed",
+              completed: true,
+              cancelled: false,
               syllables: run.plan.syllableCount,
               durationSeconds: run.plan.totalDuration,
               synthesisCore: ENGINE_ARCHITECTURE,
@@ -752,11 +783,15 @@ export function createVocalSingingEngine(options = {}) {
       let syllableCounter = 0;
       let previousProfile = null;
       let previousFrequency = plan.baseFrequency;
-      const defaultVibratoCents = safeNumber(inputOptions.vibratoCents, 5, 0, 10) * 2.8;
+      const defaultVibratoCents = safeNumber(inputOptions.vibratoCents, 4, 0, 8) * 2.5;
       const defaultVibratoRateHz = safeNumber(inputOptions.vibratoRateHz, 5.1, 3.5, 6.5);
       if (usingWorklet) {
         const breathinessParam = voiceSource.parameters.get("breathiness");
+        const jitterParam = voiceSource.parameters.get("jitter");
+        const shimmerParam = voiceSource.parameters.get("shimmer");
         if (breathinessParam) breathinessParam.setValueAtTime(plan.voiceQuality.breathiness, run.startTime);
+        if (jitterParam) jitterParam.setValueAtTime(plan.voiceQuality.humanizeCents, run.startTime);
+        if (shimmerParam) shimmerParam.setValueAtTime(plan.voiceQuality.shimmer, run.startTime);
       }
 
       plan.events.forEach((event, eventIndex) => {
@@ -896,7 +931,10 @@ export function createVocalSingingEngine(options = {}) {
       } else {
         voiceSource.onended = () => {
           if (active === run && !run.finished) completeRun(run, {
-            status: "ended",
+            schemaVersion: 1,
+            status: "completed",
+            completed: true,
+            cancelled: false,
             syllables: syllableCounter,
             durationSeconds: plan.totalDuration,
             synthesisCore: ENGINE_ARCHITECTURE,
@@ -916,7 +954,7 @@ export function createVocalSingingEngine(options = {}) {
       return promise;
     } catch (error) {
       if (active === run) {
-        completeRun(run, { status: "error", reason: String(error && error.message || error) });
+        completeRun(run, { schemaVersion: 1, status: "failed", completed: false, cancelled: false, reason: String(error && error.message || error) });
       }
       throw error;
     }
@@ -940,7 +978,7 @@ export function createVocalSingingEngine(options = {}) {
   async function stop() {
     if (!active) return false;
     const run = active;
-    completeRun(run, { status: "cancelled", reason: "user", modelLoaded: false, accompaniment: false });
+    completeRun(run, { schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: "user", modelLoaded: false, accompaniment: false });
     return true;
   }
 
@@ -983,7 +1021,7 @@ export function createVocalSingingEngine(options = {}) {
       ready: !disposed,
       architecture: ENGINE_ARCHITECTURE,
       performanceModulation: PERFORMANCE_MODULATION,
-      glottalSourceModel: "lf-parameterized-differentiated-glottal-flow",
+      glottalSourceModel: "differentiated-rosenberg-style-glottal-flow-with-harmonic-tilt",
       vocalTractModel: vocalTractEngine ? "kelly-lochbaum-waveguide-with-formant-fallback" : "dynamic-parallel-formant-resonators",
       femaleVocalTractWaveguide: Boolean(vocalTractEngine),
       femaleVocalTractEngineVersion: vocalTractEngine ? vocalTractEngine.version : null,
@@ -1064,26 +1102,37 @@ export function selfTest() {
   add("female-voice-profile-analyzer-self-test", femaleVoiceProfileAnalyzerSelfTest().status === "PASSED");
   add("female-waveguide-connection-contract", typeof createFemaleVocalTractEngine === "function" &&
     cHasWaveguideConnection());
-  add("model-free-voice-only-contract", VOCAL_SINGING_ENGINE_VERSION === "0.8.0" &&
+  add("model-free-voice-only-contract", VOCAL_SINGING_ENGINE_VERSION === "0.9.0" &&
     SWR_VOCAL_SINGING_ENGINE_ID.startsWith("SWR-VOCAL-SINGING") && Object.keys(VOWEL_PROFILES).length >= 10);
 
-  const lfTable = createLFGlottalTable();
+  const naturalTable = createNaturalGlottalTable();
   let mean = 0;
   let positive = false;
   let negative = false;
   let finite = true;
-  for (let i = 0; i < lfTable.length; i += 1) {
-    const value = lfTable[i];
+  for (let i = 0; i < naturalTable.length; i += 1) {
+    const value = naturalTable[i];
     mean += value;
     if (value > 0.02) positive = true;
     if (value < -0.02) negative = true;
     if (!Number.isFinite(value)) finite = false;
   }
-  mean /= lfTable.length;
-  add("lf-source-table-finite", finite);
-  add("lf-source-open-and-return-phases", positive && negative);
-  add("lf-source-zero-dc-balance", Math.abs(mean) < 0.002);
-  add("lf-source-normalised-peak", Math.max(...Array.from(lfTable, Math.abs)) <= 0.93);
+  mean /= naturalTable.length;
+  add("natural-glottal-table-finite", finite);
+  add("natural-glottal-source-bipolar-excitation", positive && negative);
+  add("natural-glottal-source-zero-dc-balance", Math.abs(mean) < 0.002);
+  add("natural-glottal-source-bounded-peak", Math.max(...Array.from(naturalTable, Math.abs)) <= 0.89);
+  const brightTable = createNaturalGlottalTable({ spectralTiltDbPerOctave: -3 });
+  const softTable = createNaturalGlottalTable({ spectralTiltDbPerOctave: -16 });
+  add("harmonic-spectral-tilt-changes-source", brightTable.some((value, index) =>
+    Math.abs(value - softTable[index]) > 1e-4));
+  add("natural-worklet-cycle-jitter-and-shimmer",
+    NATURAL_WORKLET_SOURCE.includes("cycleJitterCents") &&
+    NATURAL_WORKLET_SOURCE.includes("cycleGain") &&
+    NATURAL_WORKLET_SOURCE.includes("randomSigned"));
+  add("natural-worklet-independent-aspiration-channel",
+    NATURAL_WORKLET_SOURCE.includes("if (air) air[i]") &&
+    NATURAL_WORKLET_SOURCE.includes("breathiness"));
 
   const terminalHalant = tokenizeSanskritForSinging("त्");
   add("terminal-halant-keeps-grapheme-without-invented-vowel",
@@ -1092,12 +1141,13 @@ export function selfTest() {
   const planningEngine = createVocalSingingEngine({ target: {} });
   const continuityPlan = planningEngine.prepareText("नमः शिवाय।");
   add("source-filter-plan-contract",
-    continuityPlan.synthesisMode === "adaptive-glottal-formant-dsp" &&
+    continuityPlan.synthesisMode === "adaptive-natural-harmonic-noise-dsp" &&
     continuityPlan.architecture === ENGINE_ARCHITECTURE &&
-    continuityPlan.glottalSourceModel === "lf-parameterized-differentiated-glottal-flow" &&
+    continuityPlan.glottalSourceModel === "differentiated-rosenberg-style-glottal-flow-with-harmonic-tilt" &&
     continuityPlan.sourceOscillators === 1 && continuityPlan.syllableCount >= 4);
-  add("expressive-microvariation-and-vibrato", LF_WORKLET_SOURCE.includes("jitter") &&
-    VIBRATO_WAVEFORM === "triangle" && PERFORMANCE_MODULATION.includes("amplitude"));
+  add("expressive-microvariation-and-vibrato", NATURAL_WORKLET_SOURCE.includes("jitter") &&
+    VIBRATO_WAVEFORM === "sine" && PERFORMANCE_MODULATION.includes("shimmer") &&
+    PERFORMANCE_MODULATION.includes("vibrato"));
   add("voice-only-no-instrument-contract", continuityPlan.accompaniment === false && continuityPlan.modelLoaded === false);
   add("four-parallel-vowel-resonance-profiles", Object.values(VOWEL_PROFILES).every(profile =>
     profile.formants.length === 4 && profile.bandwidths.length === 4 &&
