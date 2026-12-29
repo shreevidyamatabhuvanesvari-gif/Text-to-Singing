@@ -29,6 +29,8 @@ jobs:
         run: npm run test:scope
       - name: Run Sanskrit pronunciation tests
         run: npm run test:sanskrit
+      - name: Run Hindi pronunciation tests
+        run: npm run test:hindi
 
   browser-audio-validation:
     runs-on: ubuntu-latest
