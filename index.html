@@ -201,10 +201,10 @@
         <p class="status" id="statusMessage" role="status" aria-live="polite">गायन इंजन जुड़ने पर यहाँ से गायन शुरू होगा।</p>
       </section>
     </section>
-    <p class="footnote" id="engineNote">स्थानीय गायन इंजन लोड होता है; वास्तविक गायन के लिए सत्यापित ऑफ़लाइन मधुर महिला-स्वर प्रदाता आवश्यक है। प्रदाता उपलब्ध न होने पर App नकली आवाज़ नहीं चलाएगा।</p>
+    <p class="footnote" id="engineNote" aria-live="polite">स्थानीय गायन Provider की स्थिति जाँची जा रही है…</p>
   </main>
 
-  <script src="./assets/js/engines/text-to-singing-engine.js?v=20261229-01"></script>
+  <script src="./assets/js/engines/text-to-singing-engine.js?v=20261229-02"></script>
   <script>
     "use strict";
     (() => {
@@ -278,6 +278,54 @@
         elements.statusMessage.textContent = message;
         elements.statusMessage.dataset.kind = kind;
       }
+
+      function refreshEngineNote() {
+        const moduleState = window.TextToSingingProviderModuleState || null;
+        if (!moduleState || moduleState.phase === "loading") {
+          elements.engineNote.textContent = "स्थानीय गायन Provider module लोड हो रहा है…";
+          elements.engineNote.dataset.kind = "info";
+          return;
+        }
+        if (moduleState.phase === "error") {
+          const detail = [moduleState.errorName, moduleState.errorMessage].filter(Boolean).join(": ");
+          elements.engineNote.textContent = "स्थानीय गायन Provider लोड नहीं हुआ: " + (detail || "अज्ञात module त्रुटि");
+          elements.engineNote.dataset.kind = "error";
+          return;
+        }
+        const orchestrator = window.TextToSingingEngine;
+        const provider = window.TextToSingingLocalProvider;
+        if (!provider || typeof provider.getStatus !== "function" || !orchestrator ||
+            typeof orchestrator.getStatus !== "function") {
+          elements.engineNote.textContent = "Provider module load हुआ, लेकिन उसका public API उपलब्ध नहीं है।";
+          elements.engineNote.dataset.kind = "error";
+          return;
+        }
+        let status;
+        let orchestrationStatus;
+        try {
+          status = provider.getStatus();
+          orchestrationStatus = orchestrator.getStatus();
+        } catch (error) {
+          elements.engineNote.textContent = "Provider readiness जाँच विफल: " +
+            (error && error.message ? error.message : String(error));
+          elements.engineNote.dataset.kind = "error";
+          return;
+        }
+        if (status.registered !== true || orchestrationStatus.providerRegistered !== true) {
+          elements.engineNote.textContent = "Provider module load हुआ, लेकिन स्थानीय गायन Provider पंजीकृत नहीं है।";
+          elements.engineNote.dataset.kind = "error";
+          return;
+        }
+        if (!status.selfTest || status.selfTest.status !== "PASSED") {
+          elements.engineNote.textContent = "Provider पंजीकृत है, लेकिन engine self-test सफल नहीं हुआ।";
+          elements.engineNote.dataset.kind = "error";
+          return;
+        }
+        elements.engineNote.textContent =
+          "स्थानीय DSP गायन Provider पंजीकृत है और engine self-test पास है। यह module readiness है; प्राकृतिक गायन-गुणवत्ता का प्रमाण नहीं।";
+        elements.engineNote.dataset.kind = "success";
+      }
+
 
       function selectLanguage(language) {
         if (language !== "sa" && language !== "hi") return;
@@ -604,6 +652,10 @@
         void fullscreenRequest;
       }
 
+      window.addEventListener("swar-sadhika:provider-module-loaded", refreshEngineNote);
+      window.addEventListener("swar-sadhika:provider-module-load-error", refreshEngineNote);
+      refreshEngineNote();
+
       elements.langSanskrit.addEventListener("click", () => selectLanguage("sa"));
       elements.langHindi.addEventListener("click", () => selectLanguage("hi"));
       elements.mediaPicker.addEventListener("change", (event) => {
@@ -702,7 +754,7 @@
         })
       });
 
-      import("./assets/js/engines/local-female-singing-provider.js?v=20261229-01")
+      import("./assets/js/engines/local-female-singing-provider.js?v=20261229-02")
         .then(markModuleLoaded)
         .catch(markModuleFailure);
     })();
