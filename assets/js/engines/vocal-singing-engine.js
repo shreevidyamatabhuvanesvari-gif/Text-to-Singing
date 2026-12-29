@@ -658,10 +658,10 @@ export function createVocalSingingEngine(options = {}) {
   async function sing(text, inputOptions = {}) {
     if (disposed) throw new Error("Vocal Singing Engine बंद हो चुका है।");
     if (active || initializing) throw new Error("पहले वर्तमान गायन को समाप्त करें।");
+    const plan = createPlan(text, inputOptions);
     const initialization = { cancelled: false, reason: "user", token: Symbol("sing-initialization") };
     initializing = initialization;
     const ensureInitializationActive = () => !disposed && !initialization.cancelled && initializing === initialization;
-    const plan = createPlan(text, inputOptions);
     if (!plan.syllableCount) throw new Error("गायन के लिए कोई समर्थित देवनागरी अक्षर नहीं मिला।");
     const audio = ensureContext();
     await audio.resume();
@@ -1093,7 +1093,6 @@ export function createVocalSingingEngine(options = {}) {
     if (!active && initializing) {
       initializing.cancelled = true;
       initializing.reason = "user";
-      initializing = null;
       setState("idle", { result: { status: "cancelled", reason: "user", phase: "initialization" } });
       return true;
     }
