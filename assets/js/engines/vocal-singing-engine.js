@@ -906,7 +906,11 @@ export function createVocalSingingEngine(options = {}) {
 
         const pitchGlide = Math.min(0.065, Math.max(0.026, event.duration * 0.15));
         frequencyParam.setValueAtTime(previousFrequency, cursor);
-        frequencyParam.linearRampToValueAtTime(event.frequency, vowelStart + pitchGlide);
+        const meend = event.ornament === "light-meend";
+        const targetFrequency = event.frequency;
+        const meendStart = Math.max(0.5, event.frequency / Math.pow(2, 2 / 12));
+        frequencyParam.linearRampToValueAtTime(meend ? meendStart : targetFrequency, vowelStart + pitchGlide * (meend ? 0.48 : 1));
+        if (meend) frequencyParam.linearRampToValueAtTime(targetFrequency, vowelStart + pitchGlide * 1.85);
 
         if (event.onset) voiceEnvelope.gain.setTargetAtTime(Math.max(0.018, event.amplitude * 0.18), cursor, 0.006);
         voiceEnvelope.gain.setTargetAtTime(event.amplitude, vowelStart, 0.018);
