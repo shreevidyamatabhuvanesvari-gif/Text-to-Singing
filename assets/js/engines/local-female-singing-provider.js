@@ -1,4 +1,4 @@
-import { createVocalSingingEngine, selfTest as vocalSingingSelfTest } from "./vocal-singing-engine.js";
+import { createVocalSingingEngine, selfTest as vocalSingingSelfTest } from "./vocal-singing-engine.js?v=20261229-01";
 
 const ENGINE = window.TextToSingingEngine;
 const PROVIDER_ID = "swar-sadhika-local-female-dsp-v1";
@@ -32,7 +32,7 @@ const provider = Object.freeze({
       throw new Error("गायन के लिए पंक्ति उपलब्ध नहीं है।");
     }
     if (request.signal && request.signal.aborted) {
-      return Object.freeze({ status: "cancelled", completed: false, cancelled: true });
+      return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true });
     }
     if (activeRequest) throw new Error("पिछली पंक्ति का ऑडियो अभी चल रहा है।");
 
@@ -47,14 +47,14 @@ const provider = Object.freeze({
         volume: 0.78
       });
       if (request.signal && request.signal.aborted) {
-        return Object.freeze({ status: "cancelled", completed: false, cancelled: true });
+        return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true });
       }
-      if (!result || result.status !== "completed" || result.completed !== true || result.cancelled !== false) {
+      if (!result || result.schemaVersion !== 1 || result.status !== "completed" || result.completed !== true || result.cancelled !== false) {
         const contractError = new Error("Audio engine ने वैध successful completion result नहीं दिया।");
         contractError.code = "ENGINE_COMPLETION_CONTRACT_VIOLATION";
         throw contractError;
       }
-      return Object.freeze({ status: "completed", completed: true, cancelled: false, lineIndex: request.lineIndex });
+      return Object.freeze({ schemaVersion: 1, status: "completed", completed: true, cancelled: false, lineIndex: request.lineIndex });
     } finally {
       if (activeRequest === record) activeRequest = null;
     }
