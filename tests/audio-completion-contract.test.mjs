@@ -15,6 +15,30 @@ const indexHtml = await readFile(path.join(root, "index.html"), "utf8");
 const engineModule = await import(pathToFileURL(path.join(root, "assets/js/engines/vocal-singing-engine.js")).href + "?contract-test=1");
 const engineSelfTest = engineModule.selfTest();
 
+const voiceCharacterModule = await import(pathToFileURL(path.join(root, "assets/js/engines/female-voice-character-engine.js")).href + "?pitch-preservation-test=1");
+const voiceCharacterSource = await readFile(path.join(root, "assets/js/engines/female-voice-character-engine.js"), "utf8");
+const voiceCharacterSelfTest = voiceCharacterModule.selfTest();
+
+test("female voice-character engine preserves the synthesized fundamental pitch", () => {
+  assert.equal(voiceCharacterSelfTest.status, "PASSED",
+    JSON.stringify(voiceCharacterSelfTest.checks.filter(check => !check.passed)));
+  assert.equal(voiceCharacterSelfTest.failed, 0);
+  const settings = voiceCharacterModule.resolveFemaleVoiceCharacterSettings({
+    preset: "soft-feminine", pitchShiftSemitones: 2.5
+  });
+  assert.equal(settings.pitchShiftSemitones, 0);
+  assert.equal(settings.pitchRatio, 1);
+  assert.doesNotMatch(voiceCharacterSource, /SwarSadhikaFemaleVoicePitchProcessor|dual-read-head-delay-line-pitch-shift/);
+});
+
+test("female voice-character status reports pitch-preserving spectral shaping", () => {
+  assert.match(voiceCharacterSource, /pitch-preserving-vocal-spectral-envelope-only/);
+  assert.match(voiceCharacterSource, /pitchShiftDisabled: true/);
+  assert.match(voiceCharacterSource, /inputNode\.connect\(highPass\)/);
+});
+
+
+
 
 
 test("the real vocal engine self-test passes in Node runtime", () => {
