@@ -434,7 +434,7 @@ ES modules और dynamic imports की विश्वसनीय जाँ�
 5. UI provider readiness की जाँच करता है। आवश्यक provider/engine उपलब्ध न हो तो status/error दिखना चाहिए।
 6. Immersive session से बाहर आने या cancellation के लिए Escape या display पर tap करें।
 
-**सीमा:** P1 completion-contract mismatch का सुधार अभी feature branch पर है। Merge और deployment के बाद browser cache clear/reload तथा वास्तविक playback validation आवश्यक होगी।
+**स्थिति:** P1 completion-contract सुधार commit `132f0f6` में `main` पर merge हो चुका है। इस commit के बाद नया push-CI run चल रहा है। CI के पुराने branch runs पास हुए थे; deployment तथा Android/वास्तविक speaker playback और listening validation अभी अलग से आवश्यक हैं।
 
 ### 11.5 Automated test setup
 
@@ -481,7 +481,7 @@ Browser suite AudioWorklet, oscillator fallback, non-silent Web Audio graph outp
 - Vocal-tract और voice-character modules में भी self-test functions हैं; उनकी मौजूदगी अपने-आप उनके runtime में चलने का प्रमाण नहीं।
 - कुछ self-tests numerical/source-level checks हैं, वास्तविक browser audio graph या perceptual singing quality का पूर्ण प्रमाण नहीं।
 - Waveguide connection से संबंधित एक source-level test helper के hard-coded true पर निर्भर है; इसे वास्तविक graph/connection test से बदलना चाहिए।
-- Repository में अब package.json, Node contract suite और Playwright/Chromium browser suite है। ये परीक्षण इसी feature branch के test harness का हिस्सा हैं।
+- Repository में package.json, Node contract suite और Playwright/Chromium browser suite हैं। ये `main` में merge किए गए test harness का हिस्सा हैं।
 - tests/browser/audio-playback.spec.mjs AudioWorklet और oscillator fallback पर non-silent audio graph output, multi-line order और cancellation जाँचती है।
 - GitHub Actions workflow में contract तथा browser jobs configured हैं; इस test harness के नए commit का CI result अभी pending है।
 - Browser graph में non-silent samples मिलना वास्तविक speaker loopback या महिला गायन की naturalness का प्रमाण नहीं है। Perceptual listening evaluation अलग से आवश्यक है।
@@ -604,23 +604,24 @@ Release को पूर्ण तभी कहें जब समर्थि�
 
 ### 16.2 चरण 0 — Audio completion contract (P0 blocker)
 
-प्रारंभिक audit में engine natural-end पर केवल { status: "ended" } देता था, जबकि provider/orchestrator completed === true माँगते थे। वर्तमान feature branch में PR #1 का adaptive harmonic-noise source और PR #2 का versioned completion contract एकीकृत किए जा रहे हैं। Engine, provider और orchestrator schemaVersion: 1, status, completed तथा cancelled fields validate/forward करेंगे। यह बदलाव अधिक समृद्ध acoustic DSP का आधार है, लेकिन वास्तविक प्राकृतिक महिला गायन की पुष्टि नहीं; इसके लिए browser playback और listening evaluation आवश्यक है।
+प्रारंभिक audit में engine natural-end पर केवल { status: "ended" } देता था, जबकि provider/orchestrator completed === true माँगते थे। Commit `132f0f6` में PR #1 का adaptive harmonic-noise source और PR #2 का versioned completion contract `main` में merge कर दिया गया है। Engine, provider और orchestrator schemaVersion: 1, status, completed तथा cancelled fields validate/forward करते हैं। यह बदलाव अधिक समृद्ध acoustic DSP का आधार है, लेकिन वास्तविक प्राकृतिक महिला गायन की पुष्टि नहीं; इसके लिए वास्तविक playback और listening evaluation आवश्यक है।
 
 **काम:** engine, provider और orchestrator के लिए एक versioned result schema लागू करें; natural completion, cancellation और failure के अलग terminal states रखें; AudioWorklet और oscillator fallback दोनों में समान contract लागू करें; duplicate completion, stale session, cancellation race, timeout और interrupted AudioContext सुरक्षित संभालें; provider केवल वास्तविक audio completion पर line complete करे; orchestrator सभी lines पूर्ण होने के बाद ही session complete करे।
 
 **स्वीकृति परीक्षण:** success, failure, cancellation, duplicate completion, invalid result, fallback और multi-line integration के automated tests; साथ में हर घोषित browser पर audible playback और natural completion का प्रमाण।
 
-<badge color="warning">IN PROGRESS — feature branch पर सुधार, CI और browser validation शेष</badge>
+<badge color="warning">IN PROGRESS — implementation main में merge; post-merge CI/deployment और device validation शेष</badge>
 
 ### 16.2.1 चरण 0 implementation branch
 
-- Branch: [fix/audio-completion-contract-20261228](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/tree/fix/audio-completion-contract-20261228)
+- Merged implementation: [commit 132f0f6](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/commit/132f0f6c89dc3530f0410d87bee0fe2ec3041c51)
+- Original implementation branch: [fix/audio-completion-contract-20261228](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/tree/fix/audio-completion-contract-20261228)
 - Regression suite: `node --test tests/audio-completion-contract.test.mjs`
 - GitHub Actions workflow: `.github/workflows/audio-completion-contract.yml`
 - Added checks cover both natural-end code paths, canonical provider success/cancellation results, valid one-line and sequential multi-line orchestration, legacy/contradictory results, and provider rejection.
-- Earlier GitHub Actions run [#13](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52439809655) passed for the pre-integration completion-contract revision. The integrated adaptive-source/schema revision must run CI again.
+- Pre-merge GitHub Actions runs [#28](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52449816230) and [#29](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52449821617) passed. Both browser runs reported three Chromium tests passed: AudioWorklet playback, oscillator fallback playback, and Escape cancellation. Post-merge `main` run [#30](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52451795812) is running; do not mark this gate VERIFIED until it passes and deployed browser/device checks are complete.
 - New regression cases cover source version, jitter/shimmer DSP, versioned engine/provider/orchestrator results, root-cause propagation, and cache-busted imports.
-- These tests and source checks are not a substitute for a real browser AudioContext/AudioWorklet playback test. Gate 0 remains IN_PROGRESS until actual audio is verified on declared browser/device targets.
+- Chromium tests execute a real browser AudioContext/AudioWorklet graph and verify non-silent samples, multi-line completion and cancellation. They do not capture physical speaker output, assess the perceived voice as female, or measure naturalness. Gate 0 remains IN_PROGRESS until post-merge CI, deployed playback and declared device targets are verified.
 
 ### 16.3 चरण 1 — Sanskrit और Hindi pronunciation engines अलग करना
 
@@ -666,11 +667,11 @@ Monitoring, uptime या incident response का दावा तभी कर
 
 | Gate | आवश्यक प्रमाण | 28 Dec 2026 स्थिति |
 |---|---|---|
-| 0. Audio completion contract | contract, unit, integration, browser tests | **IN_PROGRESS** — Node contract CI passed; Chromium browser suite configured, new run pending |
+| 0. Audio completion contract | contract, unit, integration, browser tests | **IN_PROGRESS** — implementation merged; pre-merge CI passed; post-merge run #30 and deployed/device validation pending |
 | 1. Sanskrit/Hindi engines | पृथक specs, corpora, expert review | **NOT STARTED** |
 | 2. Prosody/music planner | rule tests, expert review, integrated output | **NOT STARTED** |
 | 3. Vocal/perceptual quality | model validation, blind listening report | **NOT STARTED** |
-| 4. Browser/device matrix | per-environment end-to-end evidence | **IN_PROGRESS** — Linux Chromium integration suite added; CI result pending; target-device matrix शेष |
+| 4. Browser/device matrix | per-environment end-to-end evidence | **IN_PROGRESS** — Linux Chromium CI passed pre-merge; post-merge run #30 and Android/target-device matrix शेष |
 | 5. Production release | CI, security, accessibility, staging, rollback | **NOT STARTED** |
 
 ये status code snapshot के audit पर आधारित हैं। इन्हें तभी बदलें जब काम वास्तव में किया जाए और reproducible evidence उसी commit/version से जुड़ा हो। Source inspection या documentation update से gate VERIFIED नहीं होता।
