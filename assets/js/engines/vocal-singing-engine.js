@@ -655,6 +655,15 @@ export function createVocalSingingEngine(options = {}) {
     run.resolve(Object.freeze(result));
   }
 
+  async function awaitInitializationStep(promise, initialization) {
+    try {
+      return await promise;
+    } catch (error) {
+      if (initializing === initialization) initializing = null;
+      throw error;
+    }
+  }
+
   async function sing(text, inputOptions = {}) {
     if (disposed) throw new Error("Vocal Singing Engine बंद हो चुका है।");
     if (active || initializing) throw new Error("पहले वर्तमान गायन को समाप्त करें।");
@@ -663,8 +672,14 @@ export function createVocalSingingEngine(options = {}) {
     initializing = initialization;
     const ensureInitializationActive = () => !disposed && !initialization.cancelled && initializing === initialization;
     if (!plan.syllableCount) throw new Error("गायन के लिए कोई समर्थित देवनागरी अक्षर नहीं मिला।");
-    const audio = ensureContext();
-    await audio.resume();
+    let audio;
+    try {
+      audio = ensureContext();
+    } catch (error) {
+      if (initializing === initialization) initializing = null;
+      throw error;
+    }
+    await awaitInitializationStep(audio.resume(), initialization);
     if (!ensureInitializationActive()) {
       if (initializing === initialization) initializing = null;
       return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
@@ -678,13 +693,13 @@ export function createVocalSingingEngine(options = {}) {
       .filter(event => Number.isFinite(event.frequency)).map(event => event.frequency));
     const table = createNaturalGlottalTable(plan.voiceQuality, plan.voiceProfile, 2048,
       audio.sampleRate, maximumFundamentalHz);
-    const workletReady = await ensureWorkletModule();
+    const workletReady = await awaitInitializationStep(ensureWorkletModule(), initialization);
     if (!ensureInitializationActive()) {
       if (initializing === initialization) initializing = null;
       return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
     }
     try {
-      vocalTractEngine = await createFemaleVocalTractEngine({ context: audio, target: host, initialVowel: "a" });
+      vocalTractEngine = await awaitInitializationStep(createFemaleVocalTractEngine({ context: audio, target: host, initialVowel: "a" }), initialization);
     } catch (error) {
       vocalTractEngine = null;
       vocalTractFailure = String(error && error.message || error || "Vocal tract waveguide unavailable");
@@ -695,12 +710,12 @@ export function createVocalSingingEngine(options = {}) {
       return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
     }
     try {
-      voiceCharacterEngine = await createFemaleVoiceCharacterEngine({
+      voiceCharacterEngine = await awaitInitializationStep(createFemaleVoiceCharacterEngine({
         context: audio,
         target: host,
         preset: inputOptions.voiceCharacterPreset || "soft-feminine",
         pitchShiftSemitones: inputOptions.femalePitchShiftSemitones
-      });
+      }), initialization);
       voiceCharacterStatus = voiceCharacterEngine.getStatus();
       voiceCharacterFailure = "";
     } catch (error) {
