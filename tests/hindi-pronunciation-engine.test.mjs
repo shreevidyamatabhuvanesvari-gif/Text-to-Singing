@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeHindiText, selfTest } from "../assets/js/engines/hindi-pronunciation-engine.js";
+import { analyzeHindiText, hindiPronunciationSelfTest as selfTest } from "../assets/js/engines/combined-singing-support.js?v=20261230-01";
 
 test("Hindi engine self-test passes",()=>assert.equal(selfTest().status,"PASSED"));
 test("word-final schwa deletion applies to kamal",()=>{const x=analyzeHindiText("कमल").events.filter(e=>e.type==="akshara");assert.equal(x.at(-1).vowel,null);assert.equal(x.at(-1).deletedSchwa,true);});
