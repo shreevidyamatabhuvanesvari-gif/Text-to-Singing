@@ -263,6 +263,12 @@ female-voice-profile-analyzer.js स्थानीय audio samples से pitc
 
 एक ही Devanagari script में लिखे जाने पर भी संस्कृत और हिंदी का उच्चारण एक जैसा नहीं होता।
 
+### 7.1 संस्कृत pronunciation engine — वर्तमान implementation
+
+अलग Sanskrit orthographic analysis module `assets/js/engines/sanskrit-pronunciation-engine.js` जोड़ा गया है। यह स्वतंत्र स्वर, मात्रा, व्यंजन-अक्षर, ह्रस्व/दीर्घ संकेत, अनुस्वार, चन्द्रबिन्दु, विसर्ग, विराम, स्रोत-पाठ mapping और कुछ वैदिक चिह्नों को पहचानता/संरक्षित करता है। Sanskrit planning इसी module से routed है; Hindi का मौजूदा path अलग रखा गया है।
+
+**सीमाएँ:** यह अभी पूर्ण phonological syllabifier या पूर्ण Sanskrit pronunciation engine नहीं है। Sandhi resolution, छंद-आधारित prosody, वैदिक शाखा-विशिष्ट स्वर-पाठ और विशेषज्ञ/श्रवण सत्यापन अभी शेष हैं। वैदिक चिह्न मिलने पर संबंधित recitation profile उपलब्ध न होने के कारण engine स्पष्ट error देता है; उन्हें साधारण melody में चुपचाप नहीं बदलता।
+
 ### 7.1 आवश्यक linguistic distinctions
 
 - स्वतंत्र स्वर और मात्रा।
