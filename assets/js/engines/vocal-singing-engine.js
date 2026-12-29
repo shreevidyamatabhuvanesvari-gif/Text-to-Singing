@@ -668,10 +668,10 @@ export function createVocalSingingEngine(options = {}) {
     if (disposed) throw new Error("Vocal Singing Engine बंद हो चुका है।");
     if (active || initializing) throw new Error("पहले वर्तमान गायन को समाप्त करें।");
     const plan = createPlan(text, inputOptions);
+    if (!plan.syllableCount) throw new Error("गायन के लिए कोई समर्थित देवनागरी अक्षर नहीं मिला।");
     const initialization = { cancelled: false, reason: "user", token: Symbol("sing-initialization") };
     initializing = initialization;
     const ensureInitializationActive = () => !disposed && !initialization.cancelled && initializing === initialization;
-    if (!plan.syllableCount) throw new Error("गायन के लिए कोई समर्थित देवनागरी अक्षर नहीं मिला।");
     let audio;
     try {
       audio = ensureContext();
