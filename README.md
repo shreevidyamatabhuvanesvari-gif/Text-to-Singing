@@ -261,7 +261,7 @@ female-voice-profile-analyzer.js स्थानीय audio samples से pitc
 
 ## 7. भाषा और उच्चारण की आवश्यकताएँ
 
-एक ही Devanagari script में लिखे जाने का अर्थ यह नहीं कि हर भाषा का उच्चारण एक जैसा है।
+एक ही Devanagari script में लिखे जाने पर भी संस्कृत और हिंदी का उच्चारण एक जैसा नहीं होता।
 
 ### 7.1 आवश्यक linguistic distinctions
 
@@ -285,9 +285,9 @@ female-voice-profile-analyzer.js स्थानीय audio samples से pitc
 - सामान्य आधुनिक हिंदी।
 - भजन और devotional singing।
 - खयाल तथा अन्य raga-based classical styles।
-- क्षेत्रीय भाषाएँ, बोलियाँ और अन्य performance traditions।
+- केवल संस्कृत और हिंदी की संबंधित उच्चारण/गायन-परंपराएँ; अन्य भाषाएँ scope से बाहर हैं।
 
-प्रत्येक नई भाषा या शैली के लिए अलग specification, विश्वसनीय स्रोत, examples, exceptions और evaluation corpus आवश्यक होगा।
+संस्कृत/हिंदी के भीतर प्रत्येक नई वैदिक पाठ-परंपरा, राग या गायन-शैली के लिए अलग specification, विश्वसनीय स्रोत, examples, exceptions और evaluation corpus आवश्यक होगा।
 
 ## 8. संगीत और गायन की आवश्यकताएँ
 
@@ -598,7 +598,7 @@ Browser suite AudioWorklet, oscillator fallback, non-silent Web Audio graph outp
 
 ### 16.1 100% पूर्णता की परिभाषा
 
-"100% पूर्ण" का अर्थ है: उस release के लिए घोषित और versioned product scope की हर core capability implemented, integrated, tested और घोषित browser/device पर समर्थित हो। इसका अर्थ हर भाषा, हर राग, हर गायिका या हर भविष्य की सुविधा का सार्वभौमिक समर्थन नहीं है।
+"100% पूर्ण" का अर्थ है: उस release के लिए घोषित और versioned product scope की हर core capability implemented, integrated, tested और घोषित browser/device पर समर्थित हो। इसका अर्थ locked Sanskrit/Hindi scope के भीतर घोषित सभी क्षमताएँ हैं; हर राग या वैदिक पाठ-परंपरा का समर्थन अलग से सत्यापित होगा।
 
 Release को पूर्ण तभी कहें जब समर्थित भाषाएँ, scripts, singing styles, workflows और browser/device matrix प्रकाशित हों; सभी core workflows end-to-end सफल हों; कोई release-blocking defect खुला न हो; सभी लागू gates VERIFIED हों; हर परिणाम release commit से जुड़ा reproducible evidence रखता हो; और README की स्थिति वास्तविक implementation से मेल खाती हो।
 
@@ -682,7 +682,7 @@ Monitoring, uptime या incident response का दावा तभी कर
 
 ## 17. योगदान और code-change प्रक्रिया
 
-Code या architecture बदलने से पहले AGENTS.md पढ़ना आवश्यक है। इसमें 25 sections हैं। सामान्य engineering नियमों के साथ Section 23 में Text-to-Singing के स्वीकृत मूल गायन-डिज़ाइन सिद्धांत और product-specific non-negotiable invariants दिए गए हैं। इनमें भाषा/संगीत/स्वर-मॉडल की पृथक जिम्मेदारियाँ, वर्तमान UI media preview की सीमाएँ, future scope के लिए product-owner approval और प्रत्येक नई भाषा/शैली के लिए अलग validation शामिल हैं।
+Code या architecture बदलने से पहले AGENTS.md पढ़ना आवश्यक है। इसमें 25 sections हैं। सामान्य engineering नियमों के साथ Section 23 में Text-to-Singing के स्वीकृत मूल गायन-डिज़ाइन सिद्धांत और product-specific non-negotiable invariants दिए गए हैं। इनमें भाषा/संगीत/स्वर-मॉडल की पृथक जिम्मेदारियाँ, वर्तमान UI media preview की सीमाएँ, केवल संस्कृत और हिंदी का अपरिवर्तनीय language lock तथा इसे बदलने के लिए ठीक ✍️ Anjali Awasthi हस्ताक्षर की अनिवार्यता शामिल है।
 
 सामान्य प्रक्रिया:
 
