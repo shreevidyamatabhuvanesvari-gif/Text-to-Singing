@@ -16,7 +16,7 @@ import {
  * This is a controllable acoustic approximation; it does not clone a singer or guarantee human indistinguishability.
  */
 
-export const VOCAL_SINGING_ENGINE_VERSION = "0.9.0";
+export const VOCAL_SINGING_ENGINE_VERSION = "0.10.0";
 export const SWR_VOCAL_SINGING_ENGINE_ID = "SWR-VOCAL-SINGING-ENGINE-P2-01";
 
 const ENGINE_ARCHITECTURE = "adaptive-natural-harmonic-noise-female-source-filter";
@@ -24,7 +24,13 @@ const OUTPUT_MODE_COMPAT = "model-free-adaptive-natural-harmonic-noise-dsp";
 const WORKLET_PROCESSOR_NAME = "swar-sadhika-natural-vocal-source";
 const VIBRATO_WAVEFORM = "sine";
 const PERFORMANCE_MODULATION = "cycle-jitter-shimmer-aspiration-vibrato-dynamic-formants";
-const DEFAULT_MELODY = Object.freeze([0, 2, 4, 5, 7, 5, 4, 2]);
+// Neutral non-repeating intonation contour; not a raga or taal planner.
+function neutralContourSemitones(index, count) {
+  if (count <= 1) return 0;
+  const progress = index / (count - 1);
+  return safeNumber(1.6 * Math.sin(Math.PI * progress) +
+    1.2 * Math.min(progress, 1 - progress) - 0.25, 0, -1.5, 2.0);
+}
 
 // Approximate feminine-register Sanskrit vowel targets. These are adjustable
 // articulatory presets, not universal anatomical measurements for every singer.
@@ -186,21 +192,29 @@ function noteFrequency(baseFrequency, semitones) {
  * Build a smooth glottal-flow pulse, differentiate it into voiced excitation,
  * and apply a bounded harmonic spectral tilt from the optional singer profile.
  */
-function createNaturalGlottalTable(settings = {}, voiceProfile = null, sampleCount = 2048) {
+function createNaturalGlottalTable(settings = {}, voiceProfile = null, sampleCount = 2048, sampleRate = 48000, maximumFundamentalHz = 390) {
   const count = Math.max(512, Math.min(4096, Math.floor(sampleCount)));
   const openQuotient = safeNumber(settings.openQuotient, 0.58, 0.46, 0.78);
   const closingQuotient = safeNumber(settings.closingQuotient, 0.22, 0.10, 0.34);
   const closeEnd = Math.min(0.96, openQuotient + closingQuotient);
+  const peakRatio = safeNumber(settings.peakRatio, 0.44, 0.36, 0.49);
+  const glottalDamping = safeNumber(settings.glottalDamping, 2.15, 0.7, 4.5);
+  const nyquistLimitedHarmonics = Math.max(1, Math.floor((sampleRate * 0.46) /
+    safeNumber(maximumFundamentalHz, 390, 55, 900)));
   const flow = new Float32Array(count);
   const raw = new Float32Array(count);
 
   for (let i = 0; i < count; i += 1) {
     const phase = i / count;
     let value = 0;
-    if (phase < openQuotient) value = 0.5 * (1 - Math.cos(Math.PI * phase / openQuotient));
+    if (phase < openQuotient) {
+      const openPhase = phase / openQuotient;
+      value = Math.pow(0.5 * (1 - Math.cos(Math.PI * openPhase)), 1 / glottalDamping);
+    }
     else if (phase < closeEnd) {
       const closingPhase = (phase - openQuotient) / Math.max(1e-6, closeEnd - openQuotient);
-      value = 0.5 * (1 + Math.cos(Math.PI * closingPhase));
+      const closure = 0.5 * (1 + Math.cos(Math.PI * closingPhase));
+      value = Math.pow(closure, 1 + (peakRatio - 0.44) * 5);
     }
     flow[i] = value;
   }
@@ -216,7 +230,7 @@ function createNaturalGlottalTable(settings = {}, voiceProfile = null, sampleCou
   const measuredSlope = voiceProfile && Number.isFinite(voiceProfile.spectralSlopeDbPerOctave)
     ? voiceProfile.spectralSlopeDbPerOctave : -9;
   const tiltDbPerOctave = safeNumber(settings.spectralTiltDbPerOctave, measuredSlope, -18, -3);
-  const harmonicLimit = Math.min(72, Math.floor(count / 2) - 1);
+  const harmonicLimit = Math.max(1, Math.min(72, Math.floor(count / 2) - 1, nyquistLimitedHarmonics));
   const real = new Float64Array(harmonicLimit + 1);
   const imag = new Float64Array(harmonicLimit + 1);
 
@@ -256,8 +270,9 @@ function createNaturalGlottalTable(settings = {}, voiceProfile = null, sampleCou
   return table;
 }
 
-function makePeriodicWaveFromTable(context, table) {
-  const harmonicCount = Math.min(72, Math.floor((context.sampleRate * 0.46) / 170));
+function makePeriodicWaveFromTable(context, table, maximumFundamentalHz = 390) {
+  const harmonicCount = Math.max(1, Math.min(72, Math.floor((context.sampleRate * 0.46) /
+    safeNumber(maximumFundamentalHz, 390, 55, 900))));
   const real = new Float32Array(harmonicCount + 1);
   const imag = new Float32Array(harmonicCount + 1);
   const length = table.length;
@@ -381,6 +396,7 @@ export function createVocalSingingEngine(options = {}) {
   let compressor = null;
   let noiseBuffer = null;
   let active = null;
+  let initializing = null;
   let state = "idle";
   let disposed = false;
   let workletModulePromise = null;
@@ -496,14 +512,14 @@ export function createVocalSingingEngine(options = {}) {
       ? languageAnalysis.events
         .filter(event => event.type === "akshara" || event.type === "pause")
         .map(event => event.type === "pause"
-          ? { type: "pause", duration: event.reason === "double-danda" ? 0.82 : event.reason === "danda" ? 0.55 : event.reason === "sentence" ? 0.55 : event.reason === "line" ? 0.26 : event.reason === "word" ? 0.13 : 0.24, reason: event.reason }
-          : { type: "syllable", onset: event.onset, vowel: event.vowel, consonantOnly: event.consonantOnly, nasal: event.nasal, visarga: event.visarga, source: event.source, vowelLength: event.vowelLength, vedicMarks: event.vedicMarks })
+          ? { type: "pause", duration: event.reason === "double-danda" ? 0.82 : event.reason === "danda" ? 0.55 : event.reason === "sentence" ? 0.55 : event.reason === "line" ? 0.26 : event.reason === "word" ? 0.13 : 0.24, reason: event.reason, source: event.source, sourceStart: event.sourceStart, sourceEnd: event.sourceEnd }
+          : { type: "akshara", onset: event.onset, vowel: event.vowel, consonantOnly: event.consonantOnly, nasal: event.nasal, visarga: event.visarga, source: event.source, sourceStart: event.sourceStart, sourceEnd: event.sourceEnd, vowelLength: event.vowelLength, vedicMarks: event.vedicMarks })
       : tokenizeSanskritForSinging(text);
     const activeVoiceProfile = normalizeFemaleVoiceProfile(inputOptions.voiceProfile) || voiceProfile;
     const sourceSettings = activeVoiceProfile ? activeVoiceProfile.sourceSettings : null;
     const melody = Array.isArray(inputOptions.melody) && inputOptions.melody.length
       ? inputOptions.melody.map(value => safeNumber(value, 0, -12, 12))
-      : DEFAULT_MELODY;
+      : null;
     const baseFrequency = safeNumber(inputOptions.baseFrequency,
       activeVoiceProfile ? activeVoiceProfile.medianF0Hz : 261.63, 170, 390);
     const tempo = safeNumber(inputOptions.tempo, 1, 0.55, 1.7);
@@ -522,6 +538,7 @@ export function createVocalSingingEngine(options = {}) {
     const glottalDamping = safeNumber(inputOptions.glottalDamping, 2.15, 0.7, 4.5);
     const breathiness = safeNumber(inputOptions.breathiness,
       sourceSettings ? sourceSettings.breathiness : 0.045, 0, 0.16);
+    const pitchEventCount = events.filter(event => event.type !== "pause").length;
     let syllableIndex = 0;
     let duration = 0;
     let previousVowel = null;
@@ -532,7 +549,7 @@ export function createVocalSingingEngine(options = {}) {
         previousVowel = null;
         return Object.freeze({ ...event });
       }
-      const noteOffset = melody[syllableIndex % melody.length];
+      const noteOffset = melody ? melody[syllableIndex % melody.length] : neutralContourSemitones(syllableIndex, pitchEventCount);
       const noise = consonantNoiseProfile(event.onset);
       if (event.consonantOnly) {
         const item = Object.freeze({
@@ -549,7 +566,12 @@ export function createVocalSingingEngine(options = {}) {
         syllableIndex += 1;
         return item;
       }
-      const profile = VOWEL_PROFILES[event.vowel] || VOWEL_PROFILES.a;
+      const profile = VOWEL_PROFILES[event.vowel];
+      if (!profile) {
+        const error = new Error("इस स्वर के लिए प्रमाणित vocal-tract profile उपलब्ध नहीं है।");
+        error.code = "UNSUPPORTED_VOWEL_PROFILE";
+        throw error;
+      }
       const microCents = humanizeCents * (
         Math.sin((syllableIndex + 1) * 1.618) * 0.62 +
         Math.sin((syllableIndex + 1) * 0.73) * 0.38
@@ -598,9 +620,17 @@ export function createVocalSingingEngine(options = {}) {
 
   function releaseSources(run) {
     if (!run) return;
+    if (run.timeoutId != null) {
+      const clear = host.clearTimeout || clearTimeout;
+      try { clear(run.timeoutId); } catch (_) {}
+      run.timeoutId = null;
+    }
     run.nodes.forEach(node => {
       try { if (typeof node.stop === "function") node.stop(); } catch (_) {}
       try { if (typeof node.disconnect === "function") node.disconnect(); } catch (_) {}
+      if (node.port && typeof node.port.close === "function") {
+        try { node.port.close(); } catch (_) {}
+      }
     });
     run.nodes.length = 0;
   }
@@ -609,6 +639,10 @@ export function createVocalSingingEngine(options = {}) {
     if (!run || run.finished) return;
     run.finished = true;
     releaseSources(run);
+    if (vocalTractEngine) {
+      try { vocalTractEngine.dispose(); } catch (_) {}
+      vocalTractEngine = null;
+    }
     if (voiceCharacterEngine) {
       try {
         voiceCharacterEngine.dispose();
@@ -621,41 +655,90 @@ export function createVocalSingingEngine(options = {}) {
     run.resolve(Object.freeze(result));
   }
 
+  async function awaitInitializationStep(promise) {
+    return await promise;
+  }
+
   async function sing(text, inputOptions = {}) {
     if (disposed) throw new Error("Vocal Singing Engine बंद हो चुका है।");
-    if (active) throw new Error("पहले वर्तमान गायन को समाप्त करें।");
+    if (active || initializing) throw new Error("पहले वर्तमान गायन को समाप्त करें।");
     const plan = createPlan(text, inputOptions);
     if (!plan.syllableCount) throw new Error("गायन के लिए कोई समर्थित देवनागरी अक्षर नहीं मिला।");
-    const audio = ensureContext();
-    await audio.resume();
-    if (audio.state !== "running") throw new Error("AudioContext शुरू नहीं हुआ; स्क्रीन पर Play दबाकर पुनः प्रयास करें।");
-
-    const table = createNaturalGlottalTable(plan.voiceQuality, plan.voiceProfile);
-    const workletReady = await ensureWorkletModule();
+    const initialization = { cancelled: false, reason: "user", token: Symbol("sing-initialization") };
+    initializing = initialization;
+    const ensureInitializationActive = () => !disposed && !initialization.cancelled && initializing === initialization;
+    let audio;
     try {
-      vocalTractEngine = await createFemaleVocalTractEngine({ context: audio, target: host, initialVowel: "a" });
+      audio = ensureContext();
+    } catch (error) {
+      if (initializing === initialization) initializing = null;
+      throw error;
+    }
+    try {
+      await awaitInitializationStep(audio.resume());
+    } catch (error) {
+      if (initializing === initialization) initializing = null;
+      throw error;
+    }
+    if (!ensureInitializationActive()) {
+      if (initializing === initialization) initializing = null;
+      return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
+    }
+    if (audio.state !== "running") {
+      if (initializing === initialization) initializing = null;
+      throw new Error("AudioContext शुरू नहीं हुआ; स्क्रीन पर Play दबाकर पुनः प्रयास करें।");
+    }
+
+    const maximumFundamentalHz = Math.max(plan.baseFrequency, ...plan.events
+      .filter(event => Number.isFinite(event.frequency)).map(event => event.frequency));
+    const table = createNaturalGlottalTable(plan.voiceQuality, plan.voiceProfile, 2048,
+      audio.sampleRate, maximumFundamentalHz);
+    let workletReady = false;
+    try {
+      workletReady = await awaitInitializationStep(ensureWorkletModule());
+    } catch (error) {
+      workletFailure = String(error && error.message || error || "AudioWorklet unavailable");
+    }
+    if (!ensureInitializationActive()) {
+      if (initializing === initialization) initializing = null;
+      return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
+    }
+    try {
+      vocalTractEngine = await awaitInitializationStep(createFemaleVocalTractEngine({ context: audio, target: host, initialVowel: "a" }));
     } catch (error) {
       vocalTractEngine = null;
       vocalTractFailure = String(error && error.message || error || "Vocal tract waveguide unavailable");
     }
+    if (!ensureInitializationActive()) {
+      if (vocalTractEngine) { vocalTractEngine.dispose(); vocalTractEngine = null; }
+      if (initializing === initialization) initializing = null;
+      return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
+    }
     try {
-      voiceCharacterEngine = await createFemaleVoiceCharacterEngine({
+      voiceCharacterEngine = await awaitInitializationStep(createFemaleVoiceCharacterEngine({
         context: audio,
         target: host,
         preset: inputOptions.voiceCharacterPreset || "soft-feminine",
         pitchShiftSemitones: inputOptions.femalePitchShiftSemitones
-      });
+      }));
       voiceCharacterStatus = voiceCharacterEngine.getStatus();
       voiceCharacterFailure = "";
     } catch (error) {
       voiceCharacterEngine = null;
       voiceCharacterFailure = String(error && error.message || error || "Female voice character DSP unavailable");
     }
+    if (!ensureInitializationActive()) {
+      if (vocalTractEngine) { vocalTractEngine.dispose(); vocalTractEngine = null; }
+      if (voiceCharacterEngine) { voiceCharacterEngine.dispose(); voiceCharacterEngine = null; }
+      if (initializing === initialization) initializing = null;
+      return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
+    }
     const volume = safeNumber(inputOptions.volume, 0.76, 0.05, 1);
     masterGain.gain.setTargetAtTime(volume, audio.currentTime, 0.035);
-    const run = { nodes: [], finished: false, resolve: null, startTime: audio.currentTime + 0.09, plan };
+    const run = { nodes: [], finished: false, resolve: null, timeoutId: null, startTime: audio.currentTime + 0.09, plan };
     const promise = new Promise(resolve => { run.resolve = resolve; });
     active = run;
+    initializing = null;
     setState("speaking", {
       syllableCount: plan.syllableCount,
       estimatedSeconds: plan.totalDuration,
@@ -692,7 +775,7 @@ export function createVocalSingingEngine(options = {}) {
 
       if (!voiceSource) {
         voiceSource = audio.createOscillator();
-        voiceSource.setPeriodicWave(makePeriodicWaveFromTable(audio, table));
+        voiceSource.setPeriodicWave(makePeriodicWaveFromTable(audio, table, maximumFundamentalHz));
         frequencyParam = voiceSource.frequency;
         detuneParam = voiceSource.detune;
       }
@@ -847,7 +930,12 @@ export function createVocalSingingEngine(options = {}) {
         }
 
         const nextEvent = plan.events[eventIndex + 1] || null;
-        const profile = VOWEL_PROFILES[event.vowel] || VOWEL_PROFILES.a;
+        const profile = VOWEL_PROFILES[event.vowel];
+      if (!profile) {
+        const error = new Error("इस स्वर के लिए प्रमाणित vocal-tract profile उपलब्ध नहीं है।");
+        error.code = "UNSUPPORTED_VOWEL_PROFILE";
+        throw error;
+      }
         const priorProfile = previousProfile || profile;
         if (vocalTractEngine) {
           const articulationTime = cursor + Math.min(0.040, event.duration * 0.15);
@@ -952,7 +1040,27 @@ export function createVocalSingingEngine(options = {}) {
       });
 
       const endTime = Math.max(cursor, run.startTime + plan.totalDuration) + 0.08;
+      const timeoutMs = Math.max(5000, Math.ceil((endTime - audio.currentTime) * 1000) + 5000);
+      const scheduleTimeout = host.setTimeout || setTimeout;
+      run.timeoutId = scheduleTimeout(() => {
+        if (active === run && !run.finished) {
+          completeRun(run, { schemaVersion: 1, status: "failed", completed: false,
+            cancelled: false, reason: "AUDIO_COMPLETION_TIMEOUT", code: "AUDIO_COMPLETION_TIMEOUT" });
+        }
+      }, timeoutMs);
       if (usingWorklet) {
+        voiceSource.port.onmessageerror = () => {
+          if (active === run && !run.finished) completeRun(run, {
+            schemaVersion: 1, status: "failed", completed: false, cancelled: false,
+            reason: "AUDIO_WORKLET_MESSAGE_ERROR", code: "AUDIO_WORKLET_MESSAGE_ERROR"
+          });
+        };
+        voiceSource.onprocessorerror = () => {
+          if (active === run && !run.finished) completeRun(run, {
+            schemaVersion: 1, status: "failed", completed: false, cancelled: false,
+            reason: "AUDIO_WORKLET_PROCESSOR_ERROR", code: "AUDIO_WORKLET_PROCESSOR_ERROR"
+          });
+        };
         voiceSource.port.postMessage({ type: "stopAt", frame: Math.ceil(endTime * audio.sampleRate) });
       } else {
         voiceSource.onended = () => {
@@ -1002,6 +1110,12 @@ export function createVocalSingingEngine(options = {}) {
   }
 
   async function stop() {
+    if (!active && initializing) {
+      initializing.cancelled = true;
+      initializing.reason = "user";
+      setState("idle", { result: { status: "cancelled", reason: "user", phase: "initialization" } });
+      return true;
+    }
     if (!active) return false;
     const run = active;
     completeRun(run, { schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: "user", modelLoaded: false, accompaniment: false });
@@ -1044,7 +1158,9 @@ export function createVocalSingingEngine(options = {}) {
       voiceProfileAnalyzerVersion: FEMALE_VOICE_PROFILE_ANALYZER_VERSION,
       engineId: SWR_VOCAL_SINGING_ENGINE_ID,
       state,
-      ready: !disposed,
+      ready: Boolean(!disposed && AudioContextCtor && (!context || context.state === "running") && state !== "failed"),
+      available: Boolean(!disposed && AudioContextCtor),
+      initializing: Boolean(initializing),
       architecture: ENGINE_ARCHITECTURE,
       performanceModulation: PERFORMANCE_MODULATION,
       glottalSourceModel: "differentiated-rosenberg-style-glottal-flow-with-harmonic-tilt",
@@ -1076,6 +1192,11 @@ export function createVocalSingingEngine(options = {}) {
 
   async function dispose() {
     if (disposed) return;
+    if (initializing) {
+      initializing.cancelled = true;
+      initializing.reason = "disposed";
+      initializing = null;
+    }
     if (active) await stop();
     disposed = true;
     if (context && context.state !== "closed") {
@@ -1112,8 +1233,6 @@ export function createVocalSingingEngine(options = {}) {
   });
 }
 
-function cHasWaveguideConnection() { return true; }
-
 export function selfTest() {
   const checks = [];
   const add = (name, passed) => checks.push(Object.freeze({ name, passed: Boolean(passed) }));
@@ -1126,9 +1245,7 @@ export function selfTest() {
   add("female-voice-character-engine-import", typeof createFemaleVoiceCharacterEngine === "function");
   add("female-voice-profile-analyzer-import", typeof analyzeFemaleVoiceProfile === "function");
   add("female-voice-profile-analyzer-self-test", femaleVoiceProfileAnalyzerSelfTest().status === "PASSED");
-  add("female-waveguide-connection-contract", typeof createFemaleVocalTractEngine === "function" &&
-    cHasWaveguideConnection());
-  add("model-free-voice-only-contract", VOCAL_SINGING_ENGINE_VERSION === "0.9.0" &&
+  add("model-free-voice-only-contract", VOCAL_SINGING_ENGINE_VERSION === "0.10.0" &&
     SWR_VOCAL_SINGING_ENGINE_ID.startsWith("SWR-VOCAL-SINGING") && Object.keys(VOWEL_PROFILES).length >= 10);
 
   const naturalTable = createNaturalGlottalTable();
@@ -1166,6 +1283,11 @@ export function selfTest() {
     terminalHalant[0].consonantOnly === true && terminalHalant[0].vowel === null);
   const planningEngine = createVocalSingingEngine({ target: {} });
   const continuityPlan = planningEngine.prepareText("नमः शिवाय।");
+  const mappedSanskritPlan = planningEngine.prepareText("क्षेत्रम्", { language: "sa" });
+  add("Sanskrit-akshara-events-retain-exact-source-spans",
+    mappedSanskritPlan.events.filter(event => event.type === "akshara").every(event =>
+      Number.isInteger(event.sourceStart) && Number.isInteger(event.sourceEnd) &&
+      "क्षेत्रम्".slice(event.sourceStart, event.sourceEnd) === event.source));
   add("source-filter-plan-contract",
     continuityPlan.synthesisMode === "adaptive-natural-harmonic-noise-dsp" &&
     continuityPlan.architecture === ENGINE_ARCHITECTURE &&

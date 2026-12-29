@@ -7,13 +7,37 @@ import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const engineSource = await readFile(path.join(root, "assets/js/engines/vocal-singing-engine.js"), "utf8");
-const providerSource = await readFile(path.join(root, "assets/js/engines/local-female-singing-provider.js"), "utf8");
+const providerSource = await readFile(path.join(root, "assets/js/engines/combined-singing-support.js"), "utf8");
 const orchestratorSource = await readFile(path.join(root, "assets/js/engines/text-to-singing-engine.js"), "utf8");
 
 const indexHtml = await readFile(path.join(root, "index.html"), "utf8");
 
 const engineModule = await import(pathToFileURL(path.join(root, "assets/js/engines/vocal-singing-engine.js")).href + "?contract-test=1");
 const engineSelfTest = engineModule.selfTest();
+
+const voiceCharacterModule = await import(pathToFileURL(path.join(root, "assets/js/engines/female-voice-character-engine.js")).href + "?pitch-preservation-test=1");
+const voiceCharacterSource = await readFile(path.join(root, "assets/js/engines/female-voice-character-engine.js"), "utf8");
+const voiceCharacterSelfTest = voiceCharacterModule.selfTest();
+
+test("female voice-character engine preserves the synthesized fundamental pitch", () => {
+  assert.equal(voiceCharacterSelfTest.status, "PASSED",
+    JSON.stringify(voiceCharacterSelfTest.checks.filter(check => !check.passed)));
+  assert.equal(voiceCharacterSelfTest.failed, 0);
+  const settings = voiceCharacterModule.resolveFemaleVoiceCharacterSettings({
+    preset: "soft-feminine", pitchShiftSemitones: 2.5
+  });
+  assert.equal(settings.pitchShiftSemitones, 0);
+  assert.equal(settings.pitchRatio, 1);
+  assert.doesNotMatch(voiceCharacterSource, /class\\s+SwarSadhikaFemaleVoicePitchProcessor|const\\s+PITCH_WORKLET_SOURCE\\s*=/);
+});
+
+test("female voice-character status reports pitch-preserving spectral shaping", () => {
+  assert.match(voiceCharacterSource, /pitch-preserving-vocal-spectral-envelope-only/);
+  assert.match(voiceCharacterSource, /pitchShiftDisabled: true/);
+  assert.match(voiceCharacterSource, /inputNode\.connect\(highPass\)/);
+});
+
+
 
 
 
@@ -24,8 +48,51 @@ test("the real vocal engine self-test passes in Node runtime", () => {
   assert.ok(engineSelfTest.total >= 20);
 });
 
+
+test("vocal engine plans explicit non-repeating neutral contour without default eight-note loop", () => {
+  const engine = engineModule.createVocalSingingEngine({ target: {} });
+  const plan = engine.prepareText("कमल कमल", { language: "hi" });
+  const frequencies = plan.events.filter(event => event.type === "akshara" && !event.consonantOnly)
+    .map(event => Math.round(event.frequency * 100) / 100);
+  assert.ok(frequencies.length >= 4);
+  assert.ok(new Set(frequencies).size > 1);
+  assert.doesNotMatch(engineSource, /DEFAULT_MELODY\s*=\s*Object\.freeze\(\[0,\s*2,\s*4,\s*5,\s*7,\s*5,\s*4,\s*2\]\)/);
+});
+
+test("Sanskrit plan retains akshara identity and exact UTF-16 source spans", () => {
+  const engine = engineModule.createVocalSingingEngine({ target: {} });
+  const source = "क्षेत्रम्";
+  const plan = engine.prepareText(source, { language: "sa" });
+  const events = plan.events.filter(event => event.type === "akshara");
+  assert.ok(events.length > 0);
+  for (const event of events) {
+    assert.equal(source.slice(event.sourceStart, event.sourceEnd), event.source);
+  }
+  assert.ok(events.every(event => event.type === "akshara"));
+});
+
+test("unsupported Sanskrit characters fail closed", () => {
+  const engine = engineModule.createVocalSingingEngine({ target: {} });
+  assert.throws(
+    () => engine.prepareText("A", { language: "sa" }),
+    error => error.code === "SANSKRIT_UNSUPPORTED_INPUT"
+  );
+});
+
+test("glottal source honours peak-ratio and damping controls", () => {
+  const source = engineSource;
+  assert.match(source, /settings\.peakRatio/);
+  assert.match(source, /settings\.glottalDamping/);
+  assert.match(source, /nyquistLimitedHarmonics/);
+  assert.match(source, /maximumFundamentalHz/);
+});
+
+test("waveguide self-test no longer returns a hard-coded success", () => {
+  assert.doesNotMatch(engineSource, /function cHasWaveguideConnection\(\)\s*\{\s*return true/);
+});
+
 test("adaptive female-register DSP source replaces the previous LF source", () => {
-  assert.match(engineSource, /VOCAL_SINGING_ENGINE_VERSION = "0\.9\.0"/);
+  assert.ok(engineSource.includes('VOCAL_SINGING_ENGINE_VERSION = "0.10.0"'));
   assert.match(engineSource, /function createNaturalGlottalTable/);
   assert.match(engineSource, /cycleJitterCents/);
   assert.match(engineSource, /cycleGain/);
@@ -35,8 +102,12 @@ test("adaptive female-register DSP source replaces the previous LF source", () =
 
 test("the UI and provider imports use cache-busted engine versions", () => {
   assert.ok(indexHtml.includes('text-to-singing-engine.js?v=20261229-02'));
-  assert.ok(indexHtml.includes('local-female-singing-provider.js?v=20261229-02'));
-  assert.ok(providerSource.includes('vocal-singing-engine.js?v=20261229-02'));
+  assert.ok(indexHtml.includes('combined-singing-support.js?v=20261230-01'));
+  assert.ok(providerSource.includes('combined-female-singing-engine.js?v=20261230-01'));
+  assert.ok(providerSource.includes('local-tts-pcm-engine.js?v=20261230-01'));
+  assert.match(providerSource, /createLocalTtsEngine/);
+  assert.match(providerSource, /createPCMAudioBridge/);
+  assert.match(providerSource, /createVocalSingingEngine/);
 });
 
 function createOrchestrator() {
@@ -77,17 +148,17 @@ test("engine failures are not reported as completion", () => {
 });
 
 test("provider rejects engine results that violate the canonical contract", () => {
-  assert.match(providerSource, /result\.schemaVersion !== 1 \|\| result\.status !== "completed" \|\| result\.completed !== true \|\| result\.cancelled !== false/);
+  assert.match(providerSource, /result\.schemaVersion!==1\|\|result\.status!=="completed"\|\|result\.completed!==true\|\|result\.cancelled!==false/);
   assert.match(providerSource, /ENGINE_COMPLETION_CONTRACT_VIOLATION/);
 });
 
 
 test("provider forwards the complete canonical result to the orchestrator", () => {
-  assert.ok(providerSource.includes('return Object.freeze({ schemaVersion: 1, status: "completed", completed: true, cancelled: false, lineIndex: request.lineIndex })'));
+  assert.ok(providerSource.includes('return Object.freeze({schemaVersion:1,status:"completed",completed:true,cancelled:false,lineIndex:request.lineIndex})'));
 });
 
 test("provider reports cancellation using the canonical cancellation result", () => {
-  assert.ok(providerSource.includes('return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true })'));
+  assert.ok(providerSource.includes('return Object.freeze({schemaVersion:1,status:"cancelled",completed:false,cancelled:true}'));
 });
 
 test("orchestrator accepts only canonical completed provider results", async () => {
