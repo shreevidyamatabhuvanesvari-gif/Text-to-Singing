@@ -259,7 +259,7 @@
       try {
         for (var index = 0; index < lines.length; index += 1) {
           if (session.stopped || controller.signal.aborted) {
-            return Object.freeze({ completed: false, cancelled: true, sessionId: session.id });
+            return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, sessionId: session.id });
           }
           var line = lines[index];
           session.currentLine = line;
@@ -286,9 +286,9 @@
           }));
 
           if (session.stopped || controller.signal.aborted) {
-            return Object.freeze({ completed: false, cancelled: true, sessionId: session.id });
+            return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, sessionId: session.id });
           }
-          if (!providerResult || providerResult.status !== "completed" ||
+          if (!providerResult || providerResult.schemaVersion !== 1 || providerResult.status !== "completed" ||
               providerResult.completed !== true || providerResult.cancelled !== false) {
             throw makeError("LINE_COMPLETION_CONTRACT_VIOLATION",
               "The local singing provider returned an invalid completion result for line " + line.lineIndex + ".");
@@ -298,6 +298,8 @@
         session.finished = true;
         if (activeSession === session) activeSession = null;
         var summary = Object.freeze({
+          schemaVersion: 1,
+          status: "completed",
           completed: true,
           cancelled: false,
           sessionId: session.id,
@@ -311,13 +313,15 @@
         if (session.stopped || controller.signal.aborted) {
           session.finished = true;
           if (activeSession === session) activeSession = null;
-          return Object.freeze({ completed: false, cancelled: true, sessionId: session.id });
+          return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, sessionId: session.id });
         }
         session.finished = true;
         if (activeSession === session) activeSession = null;
+        var causeMessage = error && typeof error.message === "string" ? error.message : String(error || "Unknown provider error");
+        var causeCode = error && typeof error.code === "string" ? " [" + error.code + "]" : "";
         var engineError = error && error.name === "TextToSingingEngineError"
           ? error
-          : makeError("PROVIDER_FAILED", "The local singing provider failed.", error);
+          : makeError("PROVIDER_FAILED", "The local singing provider failed" + causeCode + ": " + causeMessage, error);
         if (isFunction(onError)) {
           try { onError(engineError); } catch (_) { /* keep the provider failure as primary */ }
         }
