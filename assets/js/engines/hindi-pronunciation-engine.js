@@ -16,7 +16,7 @@ function parseWord(word,base,diagnostics){
   if(V[c]){i++;let nasal=false,visarga=false;while(i<a.length&&isMark(a[i])){nasal||=a[i]==="ं"||a[i]==="ँ";visarga||=a[i]==="ः";i++;}out.push({type:"akshara",onset:"",vowel:V[c],vowelLength:/^(आ|ई|ऊ|ए|ऐ|ओ|औ)$/.test(c)?"long":"short",nasal,visarga,source:a.slice(s,i).join(""),explicitVowel:true,sourceStart:base+s,sourceEnd:base+i});continue;}
   if(!isC(c)){diagnostics.push({code:"UNSUPPORTED_CHARACTER",message:"असमर्थित हिंदी वर्ण: "+c,start:base+s,end:base+s+1,severity:"error"});out.push({type:"unsupported",source:c,sourceStart:base+s,sourceEnd:base+s+1});i++;continue;}
   const onset=[];let terminal=false;
-  while(i<a.length&&isC(a[i])){let x=a[i++];if(a[i]===NUK)x+=a[i++];onset.push(x);if(a[i]!==VIR)break;i++;if(i>=a.length||!isC(a[i])){terminal=true;break;}}
+  while(i<a.length&&isC(a[i])){let x=a[i++];if(a[i]===NUK)x+=a[i++];onset.push(x);if(a[i]!==VIR)break;i++;if(i>=a.length||!isC(a[i])){terminal=true;break;}onset[onset.length-1]+=VIR;}
   if(terminal){out.push({type:"akshara",onset:onset.join(""),vowel:null,vowelLength:null,consonantOnly:true,source:a.slice(s,i).join(""),explicitVowel:false,sourceStart:base+s,sourceEnd:base+i});continue;}
   let vowel="a",vowelLength="short",explicitVowel=false;
   if(i<a.length&&M[a[i]]){vowel=M[a[i]];vowelLength=/^(ा|ी|ू|े|ै|ो|ौ)$/.test(a[i])?"long":"short";explicitVowel=true;i++;}
@@ -44,7 +44,7 @@ export function selfTest(){
  ["lexical internal schwa",()=>analyzeHindiText("करना").events.filter(e=>e.type==="akshara")[1].deletedSchwa===true],
  ["explicit long vowel",()=>analyzeHindiText("राजा").events.filter(e=>e.type==="akshara").at(-1).vowel==="aa"],
  ["nasal and visarga",()=>{const x=analyzeHindiText("अं अँ अः").events.filter(e=>e.type==="akshara");return x[0].nasal&&x[1].nasal&&x[2].visarga;}],
- ["cluster",()=>analyzeHindiText("शक्ति").events.filter(e=>e.type==="akshara").some(e=>e.onset==="शक्त")],
+ ["cluster",()=>analyzeHindiText("शक्ति").events.filter(e=>e.type==="akshara").some(e=>e.onset==="क्त")],
  ["source spans",()=>{const s="नमक खाओ।",x=analyzeHindiText(s);return x.events.map(e=>e.source).join("")===s&&x.events.every(e=>s.slice(e.sourceStart,e.sourceEnd)===e.source);}],
  ["unsupported Latin",()=>!analyzeHindiText("नमक hello").supported],
  ["empty input",()=>!analyzeHindiText("   ").supported]
