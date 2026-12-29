@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -11,6 +11,18 @@ const providerSource = await readFile(path.join(root, "assets/js/engines/local-f
 const orchestratorSource = await readFile(path.join(root, "assets/js/engines/text-to-singing-engine.js"), "utf8");
 
 const indexHtml = await readFile(path.join(root, "index.html"), "utf8");
+
+const engineModule = await import(pathToFileURL(path.join(root, "assets/js/engines/vocal-singing-engine.js")).href + "?contract-test=1");
+const engineSelfTest = engineModule.selfTest();
+
+
+
+test("the real vocal engine self-test passes in Node runtime", () => {
+  assert.equal(engineSelfTest.status, "PASSED",
+    JSON.stringify(engineSelfTest.checks.filter(check => !check.passed)));
+  assert.equal(engineSelfTest.failed, 0);
+  assert.ok(engineSelfTest.total >= 20);
+});
 
 test("adaptive female-register DSP source replaces the previous LF source", () => {
   assert.match(engineSource, /VOCAL_SINGING_ENGINE_VERSION = "0\.9\.0"/);
