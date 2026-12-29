@@ -396,6 +396,7 @@ export function createVocalSingingEngine(options = {}) {
   let compressor = null;
   let noiseBuffer = null;
   let active = null;
+  let initializing = null;
   let state = "idle";
   let disposed = false;
   let workletModulePromise = null;
@@ -644,23 +645,42 @@ export function createVocalSingingEngine(options = {}) {
 
   async function sing(text, inputOptions = {}) {
     if (disposed) throw new Error("Vocal Singing Engine बंद हो चुका है।");
-    if (active) throw new Error("पहले वर्तमान गायन को समाप्त करें।");
+    if (active || initializing) throw new Error("पहले वर्तमान गायन को समाप्त करें।");
+    const initialization = { cancelled: false, reason: "user", token: Symbol("sing-initialization") };
+    initializing = initialization;
+    const ensureInitializationActive = () => !disposed && !initialization.cancelled && initializing === initialization;
     const plan = createPlan(text, inputOptions);
     if (!plan.syllableCount) throw new Error("गायन के लिए कोई समर्थित देवनागरी अक्षर नहीं मिला।");
     const audio = ensureContext();
     await audio.resume();
-    if (audio.state !== "running") throw new Error("AudioContext शुरू नहीं हुआ; स्क्रीन पर Play दबाकर पुनः प्रयास करें।");
+    if (!ensureInitializationActive()) {
+      if (initializing === initialization) initializing = null;
+      return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
+    }
+    if (audio.state !== "running") {
+      if (initializing === initialization) initializing = null;
+      throw new Error("AudioContext शुरू नहीं हुआ; स्क्रीन पर Play दबाकर पुनः प्रयास करें।");
+    }
 
     const maximumFundamentalHz = Math.max(plan.baseFrequency, ...plan.events
       .filter(event => Number.isFinite(event.frequency)).map(event => event.frequency));
     const table = createNaturalGlottalTable(plan.voiceQuality, plan.voiceProfile, 2048,
       audio.sampleRate, maximumFundamentalHz);
     const workletReady = await ensureWorkletModule();
+    if (!ensureInitializationActive()) {
+      if (initializing === initialization) initializing = null;
+      return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
+    }
     try {
       vocalTractEngine = await createFemaleVocalTractEngine({ context: audio, target: host, initialVowel: "a" });
     } catch (error) {
       vocalTractEngine = null;
       vocalTractFailure = String(error && error.message || error || "Vocal tract waveguide unavailable");
+    }
+    if (!ensureInitializationActive()) {
+      if (vocalTractEngine) { vocalTractEngine.dispose(); vocalTractEngine = null; }
+      if (initializing === initialization) initializing = null;
+      return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
     }
     try {
       voiceCharacterEngine = await createFemaleVoiceCharacterEngine({
@@ -675,11 +695,18 @@ export function createVocalSingingEngine(options = {}) {
       voiceCharacterEngine = null;
       voiceCharacterFailure = String(error && error.message || error || "Female voice character DSP unavailable");
     }
+    if (!ensureInitializationActive()) {
+      if (vocalTractEngine) { vocalTractEngine.dispose(); vocalTractEngine = null; }
+      if (voiceCharacterEngine) { voiceCharacterEngine.dispose(); voiceCharacterEngine = null; }
+      if (initializing === initialization) initializing = null;
+      return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: initialization.reason });
+    }
     const volume = safeNumber(inputOptions.volume, 0.76, 0.05, 1);
     masterGain.gain.setTargetAtTime(volume, audio.currentTime, 0.035);
     const run = { nodes: [], finished: false, resolve: null, startTime: audio.currentTime + 0.09, plan };
     const promise = new Promise(resolve => { run.resolve = resolve; });
     active = run;
+    initializing = null;
     setState("speaking", {
       syllableCount: plan.syllableCount,
       estimatedSeconds: plan.totalDuration,
@@ -1031,6 +1058,13 @@ export function createVocalSingingEngine(options = {}) {
   }
 
   async function stop() {
+    if (!active && initializing) {
+      initializing.cancelled = true;
+      initializing.reason = "user";
+      initializing = null;
+      setState("idle", { result: { status: "cancelled", reason: "user", phase: "initialization" } });
+      return true;
+    }
     if (!active) return false;
     const run = active;
     completeRun(run, { schemaVersion: 1, status: "cancelled", completed: false, cancelled: true, reason: "user", modelLoaded: false, accompaniment: false });
@@ -1073,7 +1107,9 @@ export function createVocalSingingEngine(options = {}) {
       voiceProfileAnalyzerVersion: FEMALE_VOICE_PROFILE_ANALYZER_VERSION,
       engineId: SWR_VOCAL_SINGING_ENGINE_ID,
       state,
-      ready: !disposed,
+      ready: Boolean(!disposed && context && context.state === "running" && workletModuleReady),
+      available: Boolean(!disposed && AudioContextCtor),
+      initializing: Boolean(initializing),
       architecture: ENGINE_ARCHITECTURE,
       performanceModulation: PERFORMANCE_MODULATION,
       glottalSourceModel: "differentiated-rosenberg-style-glottal-flow-with-harmonic-tilt",
@@ -1105,6 +1141,11 @@ export function createVocalSingingEngine(options = {}) {
 
   async function dispose() {
     if (disposed) return;
+    if (initializing) {
+      initializing.cancelled = true;
+      initializing.reason = "disposed";
+      initializing = null;
+    }
     if (active) await stop();
     disposed = true;
     if (context && context.state !== "closed") {
