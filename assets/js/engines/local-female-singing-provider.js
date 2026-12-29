@@ -43,7 +43,7 @@ const provider = Object.freeze({
         language: request.language,
         tempo: 0.92,
         noteDurationMs: 460,
-        baseFrequency: request.language === "hi" ? 246.94 : 261.63,
+        baseFrequency: request.language === "hi" ? 273.997 : 290.297,
         voiceCharacterPreset: "soft-feminine",
         volume: 0.78
       });
