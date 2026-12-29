@@ -27,6 +27,8 @@ jobs:
         run: npm run test:contract
       - name: Run locked scope regression tests
         run: npm run test:scope
+      - name: Run Sanskrit pronunciation tests
+        run: npm run test:sanskrit
 
   browser-audio-validation:
     runs-on: ubuntu-latest
