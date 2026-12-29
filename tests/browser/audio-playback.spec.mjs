@@ -208,3 +208,15 @@ test("Hindi pronunciation path renders non-silent multi-line audio and reports c
   expect(result.observedLineIndices).toContain(0);
   expect(result.observedLineIndices).toContain(1);
 });
+
+test("Hindi raga and tala controls drive a completed audio session", async ({ page }) => {
+  await instrumentWebAudio(page, false);
+  await waitForProvider(page);
+  await page.locator("#langHindi").click();
+  await page.locator("#ragaSelect").selectOption("bhairav");
+  await page.locator("#talaSelect").selectOption("dadra");
+  const result = await completeMultiLineSinging(page, "मन में मधुर स्वर।\nसंगीत की धारा।");
+  expect(result.provider.engine.audioContextState).toBe("running");
+  expect(result.audioMeter.nonSilentFrames).toBeGreaterThan(0);
+  expect(result.observedLineIndices).toContain(1);
+});
