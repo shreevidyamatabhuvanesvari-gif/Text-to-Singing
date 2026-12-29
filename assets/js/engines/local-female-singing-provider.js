@@ -1,4 +1,4 @@
-import { createVocalSingingEngine, selfTest as vocalSingingSelfTest } from "./vocal-singing-engine.js?v=20261229-02";
+import { createVocalSingingEngine, selfTest as vocalSingingSelfTest } from "./vocal-singing-engine.js?v=20261229-03";
 
 const ENGINE = window.TextToSingingEngine;
 const PROVIDER_ID = "swar-sadhika-local-female-dsp-v1";
