@@ -40,7 +40,7 @@ const provider = Object.freeze({
     activeRequest = record;
     try {
       const result = await singingEngine.sing(request.text, {
-        tempo: 0.92,
+        language: request.language,\n        tempo: 0.92,
         noteDurationMs: 460,
         baseFrequency: request.language === "hi" ? 246.94 : 261.63,
         voiceCharacterPreset: "soft-feminine",
