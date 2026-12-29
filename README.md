@@ -4,7 +4,7 @@
 
 Text-to-Singing का उद्देश्य लिखित पाठ को समझकर उसे सही उच्चारण, उचित स्वर-विस्तार, संगीत-संगति और अभिव्यक्ति के साथ डिजिटल गायन में बदलना है। यह केवल text-to-audio converter या ध्वनि उत्पन्न करने वाला demo नहीं होना चाहिए। यह एक संपूर्ण application होना चाहिए जिसमें उपयोगकर्ता पाठ दे, सिस्टम उसकी भाषा और संरचना समझे, गायन की योजना बनाए, वास्तविक audio उत्पन्न करे, playback पूरा करे और सफलता या त्रुटि की सही जानकारी दे।
 
-**वर्तमान स्थिति:** परियोजना अभी prototype तथा research-and-development अवस्था में है। Repository में स्थानीय browser-based DSP, देवनागरी text processing, vocal-tract approximation और voice-character processing के आधारभूत modules हैं। परंतु मुख्य end-to-end workflow में engine/provider completion-contract की महत्वपूर्ण समस्या है। भाषा-विशिष्ट phonology, संगीतशास्त्र, प्राकृतिकता, browser testing और release-readiness के कार्य भी शेष हैं। इसलिए इसे अभी production-ready, सर्वभाषी, राग-प्रमाणित या मानव-गायिका के समकक्ष ऐप नहीं माना जाना चाहिए।
+**वर्तमान स्थिति:** परियोजना अभी prototype तथा research-and-development अवस्था में है। Repository में स्थानीय browser-based DSP, देवनागरी text processing, vocal-tract approximation और voice-character processing के आधारभूत modules हैं। परंतु मुख्य end-to-end workflow में engine/provider completion-contract की महत्वपूर्ण समस्या है। भाषा-विशिष्ट phonology, संगीतशास्त्र, प्राकृतिकता, browser testing और release-readiness के कार्य भी शेष हैं। इसलिए इसे अभी production-ready, राग-प्रमाणित या मानव-गायिका के समकक्ष ऐप नहीं माना जाना चाहिए।
 
 ---
 
@@ -749,3 +749,17 @@ Text-to-Singing का लक्ष्य ऐसा डिजिटल गाय
 **पहली प्राथमिकता अधिक features जोड़ना नहीं, बल्कि मौजूदा मुख्य workflow को पूरी तरह कार्यशील और विश्वसनीय बनाना है।** उसके बाद भाषा, संगीत, स्वर-शरीर-विज्ञान, प्राकृतिकता, personalization और release quality को चरणबद्ध रूप से विकसित और प्रमाणित किया जाएगा।
 
 **Audit reference:** repository/app source audit, 28 दिसंबर 2026; code snapshot commit 151d5d8d9dd8901efdab5db9907b65acdfd176b2। README audit/update के समय मुख्य documentation HEAD fef151c5f4d89957d7e4d5cfa5d2a2812d11c1fe था; संबंधित engine/UI source files का code snapshot अपरिवर्तित मिला। Code में बदलाव होने पर implementation status, known issues, commands, tests और links का पुनः सत्यापन करें।
+
+
+## 🔒 अपरिवर्तनीय भाषा-दायरा (Product Scope Lock)
+
+इस ऐप में केवल दो भाषाएँ होंगी:
+
+1. **संस्कृत:** सभी लक्षित श्लोक, मंत्र, स्तोत्र और वैदिक ऋचाएँ। वैदिक उदात्त, अनुदात्त, स्वरित, स्वर-चिह्न और पाठ-परंपराओं का समर्थन अलग validation के बाद ही घोषित होगा।
+2. **हिंदी:** प्रमुख हिंदुस्तानी रागों के हिंदी गीत/रचनाएँ। प्रत्येक राग, ताल, लय और गायन-शैली के नियम अलग विकसित और सत्यापित होंगे।
+
+यहाँ “सार्वभौमिक टेक्स्ट” का अर्थ केवल संस्कृत की इन पाठ-श्रेणियों और हिंदी के प्रमुख रागों के गीतों से है—सभी भाषाओं से नहीं। अंग्रेज़ी, उर्दू या कोई अन्य तीसरी भाषा/लिपि/भाषाई मोड इस ऐप के दायरे में नहीं होगा।
+
+इस लॉक को बदलने का निर्देश तभी मान्य होगा जब स्पष्ट scope-change निर्देश के साथ ठीक यह हस्ताक्षर हो: **✍️ Anjali Awasthi**। इसके बिना कोई सामान्य अनुरोध, issue, PR या contributor approval भाषा-दायरा नहीं बदल सकता। हस्ताक्षर मिलने पर भी बदलाव reviewed commit, tests और दोनों दस्तावेज़ों में दर्ज होगा।
+
+यह लक्ष्य-सीमा है, वर्तमान क्षमता का दावा नहीं। सभी संस्कृत/वैदिक पाठ और सभी हिंदी राग अभी implemented एवं validated हैं—ऐसा नहीं माना जाएगा।
