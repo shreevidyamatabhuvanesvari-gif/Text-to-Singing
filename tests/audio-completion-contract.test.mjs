@@ -148,17 +148,17 @@ test("engine failures are not reported as completion", () => {
 });
 
 test("provider rejects engine results that violate the canonical contract", () => {
-  assert.match(providerSource, /result\.schemaVersion !== 1 \|\| result\.status !== "completed" \|\| result\.completed !== true \|\| result\.cancelled !== false/);
+  assert.match(providerSource, /result\.schemaVersion!==1\|\|result\.status!=="completed"\|\|result\.completed!==true\|\|result\.cancelled!==false/);
   assert.match(providerSource, /ENGINE_COMPLETION_CONTRACT_VIOLATION/);
 });
 
 
 test("provider forwards the complete canonical result to the orchestrator", () => {
-  assert.ok(providerSource.includes('return Object.freeze({ schemaVersion: 1, status: "completed", completed: true, cancelled: false, lineIndex: request.lineIndex })'));
+  assert.ok(providerSource.includes('return Object.freeze({schemaVersion:1,status:"completed",completed:true,cancelled:false,lineIndex:request.lineIndex})'));
 });
 
 test("provider reports cancellation using the canonical cancellation result", () => {
-  assert.ok(providerSource.includes('return Object.freeze({ schemaVersion: 1, status: "cancelled", completed: false, cancelled: true })'));
+  assert.ok(providerSource.includes('return Object.freeze({schemaVersion:1,status:"cancelled",completed:false,cancelled:true}'));
 });
 
 test("orchestrator accepts only canonical completed provider results", async () => {
