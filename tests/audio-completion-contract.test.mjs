@@ -14,6 +14,21 @@ const indexHtml = await readFile(path.join(root, "index.html"), "utf8");
 
 const engineModule = await import(pathToFileURL(path.join(root, "assets/js/engines/vocal-singing-engine.js")).href + "?contract-test=1");
 const engineSelfTest = engineModule.selfTest();
+const voiceCharacterModule = await import(pathToFileURL(path.join(root, "assets/js/engines/female-voice-character-engine.js")).href + "?voice-character-test=1");
+
+test("default feminine presets use native source pitch without delay-line shifting", () => {
+  for (const preset of ["soft-feminine", "clear-feminine", "gentle-feminine"]) {
+    const settings = voiceCharacterModule.resolveFemaleVoiceCharacterSettings({ preset });
+    assert.equal(settings.pitchShiftSemitones, 0, preset + " must not apply artificial delay-line pitch shift by default");
+    assert.equal(settings.pitchRatio, 1);
+  }
+  assert.equal(voiceCharacterModule.FEMALE_VOICE_CHARACTER_ENGINE_VERSION, "0.1.1");
+});
+
+test("provider places feminine-register pitch in the native glottal source", () => {
+  assert.match(providerSource, /baseFrequency: request\.language === "hi" \? 273\.997 : 290\.297/);
+});
+
 
 
 
@@ -34,9 +49,9 @@ test("adaptive female-register DSP source replaces the previous LF source", () =
 });
 
 test("the UI and provider imports use cache-busted engine versions", () => {
-  assert.ok(indexHtml.includes('text-to-singing-engine.js?v=20261229-02'));
-  assert.ok(indexHtml.includes('local-female-singing-provider.js?v=20261229-02'));
-  assert.ok(providerSource.includes('vocal-singing-engine.js?v=20261229-02'));
+  assert.ok(indexHtml.includes('text-to-singing-engine.js?v=20261229-03'));
+  assert.ok(indexHtml.includes('local-female-singing-provider.js?v=20261229-03'));
+  assert.ok(providerSource.includes('vocal-singing-engine.js?v=20261229-03'));
 });
 
 function createOrchestrator() {

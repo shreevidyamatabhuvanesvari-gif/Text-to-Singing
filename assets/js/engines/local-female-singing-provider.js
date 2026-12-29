@@ -1,4 +1,4 @@
-import { createVocalSingingEngine, selfTest as vocalSingingSelfTest } from "./vocal-singing-engine.js?v=20261229-02";
+import { createVocalSingingEngine, selfTest as vocalSingingSelfTest } from "./vocal-singing-engine.js?v=20261229-03";
 
 const ENGINE = window.TextToSingingEngine;
 const PROVIDER_ID = "swar-sadhika-local-female-dsp-v1";
@@ -43,7 +43,7 @@ const provider = Object.freeze({
         language: request.language,
         tempo: 0.92,
         noteDurationMs: 460,
-        baseFrequency: request.language === "hi" ? 246.94 : 261.63,
+        baseFrequency: request.language === "hi" ? 273.997 : 290.297,
         voiceCharacterPreset: "soft-feminine",
         volume: 0.78
       });
