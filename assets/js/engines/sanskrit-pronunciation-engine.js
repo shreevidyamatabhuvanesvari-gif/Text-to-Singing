@@ -8,6 +8,7 @@ const MATRAS=Object.freeze({"ा":"aa","ि":"i","ी":"ii","ु":"u","ू":"uu"
 const VEDIC=Object.freeze(Object.fromEntries(Array.from({length:43},(_,i)=>[String.fromCodePoint(0x1cd0+i),"vedic-mark"])));
 const CONSONANT=/^[क-हक़-य़ॹ-ॿ]$/u, MARK=/^[ंःँऽ]$/u, VIRAMA="्", NUKTA="़";
 const isConsonant=c=>CONSONANT.test(c),isVowel=c=>Object.hasOwn(INDEPENDENT,c),isMatra=c=>Object.hasOwn(MATRAS,c),isVedic=c=>Object.hasOwn(VEDIC,c);
+const isPause=c=>"।॥".includes(c)||/[,;:!?—–-]/u.test(c);
 const diagnostic=(code,message,start,end,severity="warning")=>Object.freeze({code,message,start,end,severity});
 export function analyzeSanskritText(input,options={}){
  const source=String(input??""),chars=Array.from(source),events=[],diagnostics=[];let i=0,offset=0;
