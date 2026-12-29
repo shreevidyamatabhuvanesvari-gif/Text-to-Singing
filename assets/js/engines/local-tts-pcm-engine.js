@@ -223,7 +223,7 @@ export function createLocalTtsEngine(options = {}) {
     const analyze = language === "sa" ? analyzers.analyzeSanskritText :
       language === "hi" ? analyzers.analyzeHindiText : null;
     if (typeof analyze !== "function") throw new Error("केवल Inject किए गए संस्कृत/हिन्दी pronunciation analyzer समर्थित हैं।");
-    const analysis = validateAnalysis(analyze(text), text, language);
+    const analysis = validateAnalysis(request.analysis || analyze(text), text, language);
     const utterance = synthesizeEvents(analysis.events, text, { ...request, language });
     utteranceCount += 1;
     return utterance;
