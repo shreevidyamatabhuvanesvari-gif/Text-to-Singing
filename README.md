@@ -4,7 +4,7 @@
 
 Text-to-Singing का उद्देश्य लिखित पाठ को समझकर उसे सही उच्चारण, उचित स्वर-विस्तार, संगीत-संगति और अभिव्यक्ति के साथ डिजिटल गायन में बदलना है। यह केवल text-to-audio converter या ध्वनि उत्पन्न करने वाला demo नहीं होना चाहिए। यह एक संपूर्ण application होना चाहिए जिसमें उपयोगकर्ता पाठ दे, सिस्टम उसकी भाषा और संरचना समझे, गायन की योजना बनाए, वास्तविक audio उत्पन्न करे, playback पूरा करे और सफलता या त्रुटि की सही जानकारी दे।
 
-**वर्तमान स्थिति:** परियोजना अभी prototype तथा research-and-development अवस्था में है। Repository में स्थानीय browser-based DSP, देवनागरी text processing, vocal-tract approximation और voice-character processing के आधारभूत modules हैं। परंतु मुख्य end-to-end workflow में engine/provider completion-contract की महत्वपूर्ण समस्या है। भाषा-विशिष्ट phonology, संगीतशास्त्र, प्राकृतिकता, browser testing और release-readiness के कार्य भी शेष हैं। इसलिए इसे अभी production-ready, राग-प्रमाणित या मानव-गायिका के समकक्ष ऐप नहीं माना जाना चाहिए।
+**वर्तमान स्थिति (29 दिसंबर 2026; main HEAD fca38b7a1f65c895c2fe2c238b68759081bbe8f1):** परियोजना prototype/R&D अवस्था में है। Main में local browser DSP, शुरुआती Sanskrit/Hindi pronunciation modules, local provider/orchestrator, vocal-tract approximation तथा Node/Playwright Chromium tests हैं। Versioned audio-completion contract main में है और main CI run #60 सफल हुआ। यह Android physical-speaker playback, natural female-style singing, पूर्ण भाषा-समर्थन या expert listening quality का प्रमाण नहीं है।
 
 ---
 
@@ -143,7 +143,7 @@ Audio export, accounts, cloud sync, remote voice services या accompaniment �
 
 ## 4. वर्तमान ऐप की स्थिति
 
-निम्न विवरण main के code snapshot 151d5d8d9dd8901efdab5db9907b65acdfd176b2 पर source-level inspection के आधार पर है। इसके बाद main पर किए गए commits दस्तावेज़ी बदलाव थे; संबंधित UI और engine files के source blob SHA वही रहे।
+Implementation विवरण main HEAD fca38b7a1f65c895c2fe2c238b68759081bbe8f1 और 29 दिसंबर 2026 तक उपलब्ध source/CI metadata पर आधारित है। पुराने source snapshots को वर्तमान runtime स्थिति न मानें।
 
 ### 4.1 मौजूदा UI
 
@@ -354,43 +354,25 @@ Engine, provider, orchestrator और UI को एक ही documented contrac
 - एक पुराने session का result नए session को प्रभावित न करे;
 - सभी terminal paths पर cleanup हो।
 
-मौजूदा code snapshot में यह contract असंगत है; अनुभाग 10 में blocker दर्ज है।
+Versioned completion contract main में जोड़ा गया है। Automated contract और Chromium validation उपलब्ध हैं; deployed-origin तथा physical-device validation अलग शेष हैं।
 
-## 10. ज्ञात P1 समस्या और तकनीकी blockers
+## 10. वर्तमान तकनीकी blockers और अपूर्ण क्षमताएँ
 
-### P1 — Engine/provider completion-contract mismatch
+### P0 — Phase 0 completion contract: automated validation उपलब्ध, पूर्ण gate अभी VERIFIED नहीं
 
-मौजूदा main code snapshot में:
+Engine, local provider और text-to-singing orchestrator के बीच versioned completion contract commit 132f0f6 से main ancestry में है। Main HEAD fca38b7 का push CI run #60 29 दिसंबर 2026 को SUCCESS हुआ; contract/scope/Sanskrit/Hindi tests और Chromium AudioWorklet/fallback browser job सफल रहे। PR #6 का नवीनतम run #66 भी SUCCESS हुआ, जिसमें music-planner tests शामिल थे; PR #6 अभी Draft/Open और unmerged है।
 
-1. vocal-singing-engine.js के AudioWorklet और oscillator fallback completion paths completeRun() को status ended जैसे result देते हैं।
-2. completeRun() उसी result को resolve करता है; उसमें completed true नहीं जुड़ता।
-3. local-female-singing-provider.js engine result में completed true अपेक्षित करता है।
-4. यह अपेक्षा पूरी न होने पर provider error throw करता है।
-5. text-to-singing-engine.js भी provider result में completed true अपेक्षित करता है।
+CI graph/output tests physical speaker loopback, Android device behavior, female timbre perception या naturalness प्रमाणित नहीं करते। Deployed-origin smoke/playback, physical Android Chrome playback, interruption/repeated activation तथा device-level end-to-end completion की पुष्टि शेष है। इसलिए Gate 0 IN_PROGRESS है।
 
-**संभावित असर:** audio सुनाई देना शुरू हो सकता है, लेकिन provider उसे failed line मान सकता है। UI error दिखा सकती है और multi-line workflow पूरा नहीं हो सकता। इसलिए audible output और application द्वारा successful completion दर्ज करना अलग बातें हैं।
+### अन्य प्रमुख gaps
 
-**इसे ठीक करने के लिए:**
-
-- engine/provider/orchestrator के बीच एक canonical result schema तय करें;
-- success, cancellation और error के परिणाम स्पष्ट रखें;
-- AudioWorklet और oscillator fallback दोनों में एक ही contract लागू करें;
-- provider और orchestrator contract regression tests बनाएँ;
-- single-line और multi-line browser tests चलाएँ;
-- repeated activation, cancellation, timeout और disposal जाँचें;
-- README में blocker तभी हटाएँ जब fix और परीक्षण दोनों प्रमाणित हों।
-
-### अन्य gaps
-
-- अलग Sanskrit और Hindi phonology modules।
-- स्वतंत्र raga/taal/style planner।
-- उच्चारण और संगीत का representative corpus।
-- वास्तविक audio graph और playback integration tests।
-- media file size/resource limits।
-- स्पष्ट browser/device support matrix।
-- automated functional CI।
-- listening evaluation और measured quality targets।
-- release smoke tests, diagnostics और rollback process।
+- Sanskrit contextual sandhi, व्यापक phoneme/akshara coverage और Vedic śākhā/recension-specific recitation।
+- Hindi schwa deletion/retention का morphology/dialect-aware lexicon और reviewed corpus।
+- पूर्ण raga grammar, style/gharana distinctions, chandas/prosody alignment, tala/laya planning और gesture realization।
+- Glottal source, dynamic vocal tract, consonant articulation, breath और PCM renderer का वैज्ञानिक/सीमाबद्ध विस्तार।
+- Expert listening evaluation और natural female-style singing का प्रमाण।
+- Android physical-device तथा व्यापक browser/device support matrix।
+- Accessibility, performance, security/privacy, deployment smoke tests और rollback evidence।
 
 ## 11. स्थानीय रूप से ऐप चलाना
 
@@ -440,7 +422,7 @@ ES modules और dynamic imports की विश्वसनीय जाँ�
 5. UI provider readiness की जाँच करता है। आवश्यक provider/engine उपलब्ध न हो तो status/error दिखना चाहिए।
 6. Immersive session से बाहर आने या cancellation के लिए Escape या display पर tap करें।
 
-**स्थिति:** P1 completion-contract सुधार commit `132f0f6` में `main` पर merge हो चुका है। इस commit के बाद नया push-CI run चल रहा है। CI के पुराने branch runs पास हुए थे; deployment तथा Android/वास्तविक speaker playback और listening validation अभी अलग से आवश्यक हैं।
+**स्थिति:** completion-contract implementation main ancestry में है। Main HEAD fca38b7 का run #60 SUCCESS है। Deployed-origin/physical Android playback और listening validation अलग शेष हैं; CI सफलता naturalness या mobile support का प्रमाण नहीं है।
 
 ### 11.5 Automated test setup
 
@@ -574,7 +556,7 @@ Browser suite AudioWorklet, oscillator fallback, non-silent Web Audio graph outp
 
 ## 15. Deployment, release और संचालन
 
-वर्तमान repository static browser application के रूप में structured है; application bundler/build pipeline नहीं है। Feature branch में automated testing के लिए package.json, Playwright config और tracked GitHub Actions workflow जोड़े गए हैं। GitHub Pages dynamic deployment का historical run उपलब्ध है।
+वर्तमान repository static browser application है; application bundler/build pipeline नहीं है। Main में package.json, Playwright config और .github/workflows/audio-completion-contract.yml tracked हैं। GitHub Actions contract और Chromium browser validation चलाती है।
 
 28 दिसंबर 2026 के run #27 ने source commit 151d5d8d9dd8901efdab5db9907b65acdfd176b2 के लिए build/deployment success दिखाया था:
 
@@ -610,7 +592,7 @@ Release को पूर्ण तभी कहें जब समर्थि�
 
 ### 16.2 चरण 0 — Audio completion contract (P0 blocker)
 
-प्रारंभिक audit में engine natural-end पर केवल { status: "ended" } देता था, जबकि provider/orchestrator completed === true माँगते थे। Commit `132f0f6` में PR #1 का adaptive harmonic-noise source और PR #2 का versioned completion contract `main` में merge कर दिया गया है। Engine, provider और orchestrator schemaVersion: 1, status, completed तथा cancelled fields validate/forward करते हैं। यह बदलाव अधिक समृद्ध acoustic DSP का आधार है, लेकिन वास्तविक प्राकृतिक महिला गायन की पुष्टि नहीं; इसके लिए वास्तविक playback और listening evaluation आवश्यक है।
+प्रारंभिक audit में engine natural-end पर केवल { status: "ended" } देता था, जबकि provider/orchestrator completed === true माँगते थे। Versioned completion-contract implementation commit 132f0f6 main ancestry में है। Main HEAD fca38b7 का GitHub Actions run #60 SUCCESS हुआ। यह automated contract/Chromium validation है; deployed-origin तथा physical Android playback/UX validation शेष होने के कारण Gate 0 को अभी IN_PROGRESS रखें। PR #1 का adaptive source परिवर्तन अलग PR #1 में unmerged है और उसे इस completion-contract commit का हिस्सा न बताएं।
 
 **काम:** engine, provider और orchestrator के लिए एक versioned result schema लागू करें; natural completion, cancellation और failure के अलग terminal states रखें; AudioWorklet और oscillator fallback दोनों में समान contract लागू करें; duplicate completion, stale session, cancellation race, timeout और interrupted AudioContext सुरक्षित संभालें; provider केवल वास्तविक audio completion पर line complete करे; orchestrator सभी lines पूर्ण होने के बाद ही session complete करे।
 
@@ -625,7 +607,7 @@ Release को पूर्ण तभी कहें जब समर्थि�
 - Regression suite: `node --test tests/audio-completion-contract.test.mjs`
 - GitHub Actions workflow: `.github/workflows/audio-completion-contract.yml`
 - Added checks cover both natural-end code paths, canonical provider success/cancellation results, valid one-line and sequential multi-line orchestration, legacy/contradictory results, and provider rejection.
-- Pre-merge GitHub Actions runs [#28](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52449816230) and [#29](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52449821617) passed. Both browser runs reported three Chromium tests passed: AudioWorklet playback, oscillator fallback playback, and Escape cancellation. Post-merge `main` run [#30](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52451795812) is running; do not mark this gate VERIFIED until it passes and deployed browser/device checks are complete.
+- Main HEAD fca38b7 push run #60 (https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52483370204) completed SUCCESS; both contract and Chromium browser jobs passed. Physical Android/deployed-origin and perceptual validation remain separate.
 - New regression cases cover source version, jitter/shimmer DSP, versioned engine/provider/orchestrator results, root-cause propagation, and cache-busted imports.
 - Chromium tests execute a real browser AudioContext/AudioWorklet graph and verify non-silent samples, multi-line completion and cancellation. They do not capture physical speaker output, assess the perceived voice as female, or measure naturalness. Gate 0 remains IN_PROGRESS until post-merge CI, deployed playback and declared device targets are verified.
 
@@ -673,11 +655,11 @@ Monitoring, uptime या incident response का दावा तभी कर
 
 | Gate | आवश्यक प्रमाण | 28 Dec 2026 स्थिति |
 |---|---|---|
-| 0. Audio completion contract | contract, unit, integration, browser tests | **IN_PROGRESS** — implementation merged; pre-merge CI passed; post-merge run #30 and deployed/device validation pending |
+| 0. Audio completion contract | contract, unit, integration, browser tests | **IN_PROGRESS** — implementation merged; main HEAD run #60 SUCCESS; deployed-origin and physical-device validation pending |
 | 1. Sanskrit/Hindi engines | पृथक specs, corpora, expert review | **NOT STARTED** |
 | 2. Prosody/music planner | rule tests, expert review, integrated output | **NOT STARTED** |
 | 3. Vocal/perceptual quality | model validation, blind listening report | **NOT STARTED** |
-| 4. Browser/device matrix | per-environment end-to-end evidence | **IN_PROGRESS** — Linux Chromium CI passed pre-merge; post-merge run #30 and Android/target-device matrix शेष |
+| 4. Browser/device matrix | per-environment end-to-end evidence | **IN_PROGRESS** — Linux Chromium CI on main run #60 passed; Android/target-device matrix and deployed smoke tests शेष |
 | 5. Production release | CI, security, accessibility, staging, rollback | **NOT STARTED** |
 
 ये status code snapshot के audit पर आधारित हैं। इन्हें तभी बदलें जब काम वास्तव में किया जाए और reproducible evidence उसी commit/version से जुड़ा हो। Source inspection या documentation update से gate VERIFIED नहीं होता।
@@ -721,12 +703,12 @@ Code या architecture बदलने से पहले AGENTS.md पढ़
 | Complete raga/taal engine | उपलब्ध नहीं |
 | Audio upload UI | उपलब्ध नहीं |
 | Audio export workflow | उपलब्ध होने की पुष्टि नहीं |
-| Main blocker | Engine/provider completion-contract mismatch |
+| Main blocker | Device/deployed validation, language/music completeness and perceptual singing quality |
 | Release classification | Experimental / research prototype |
 
 ### 18.2 Open Pull Request
 
-[Pull Request #1](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/pull/1) audit snapshot में open और draft थी। इसमें adaptive harmonic-noise vocal-source DSP से संबंधित बदलाव प्रस्तावित थे। यह main में merge नहीं थी। PR विवरण में CI और Android Chrome listening validation को शेष बताया गया था। अतः उस PR के बदलावों को वर्तमान main की सुविधा न मानें।
+[Pull Request #1](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/pull/1) 29 दिसंबर 2026 के audit में Open/Draft और unmerged है। इसमें vocal-singing-engine.js के adaptive harmonic-noise source बदलाव प्रस्तावित हैं। इन्हें main की वर्तमान सुविधा न मानें; merge से पहले current main और DSE-SPEC v1.1.0 के विरुद्ध पूरा source/test audit आवश्यक है।
 
 ### 18.3 License
 
@@ -754,7 +736,7 @@ Text-to-Singing का लक्ष्य ऐसा डिजिटल गाय
 
 **पहली प्राथमिकता अधिक features जोड़ना नहीं, बल्कि मौजूदा मुख्य workflow को पूरी तरह कार्यशील और विश्वसनीय बनाना है।** उसके बाद भाषा, संगीत, स्वर-शरीर-विज्ञान, प्राकृतिकता, personalization और release quality को चरणबद्ध रूप से विकसित और प्रमाणित किया जाएगा।
 
-**Audit reference:** repository/app source audit, 28 दिसंबर 2026; code snapshot commit 151d5d8d9dd8901efdab5db9907b65acdfd176b2। README audit/update के समय मुख्य documentation HEAD fef151c5f4d89957d7e4d5cfa5d2a2812d11c1fe था; संबंधित engine/UI source files का code snapshot अपरिवर्तित मिला। Code में बदलाव होने पर implementation status, known issues, commands, tests और links का पुनः सत्यापन करें।
+**Audit reference:** GitHub repository/branch/commit/PR/Actions metadata और source files का audit, 29 दिसंबर 2026; main HEAD fca38b7a1f65c895c2fe2c238b68759081bbe8f1; docs/spec branch HEAD d6fa872dcde5a98267f474e132f8505e1708d06a (इस PR के edits से पहले)। Main run #60 और PR #6 run #66 उसी तारीख को SUCCESS थे। यह GitHub API/source inspection है; local working-tree और device playback इस audit में उपलब्ध नहीं थे।
 
 
 ## 🔒 अपरिवर्तनीय भाषा-दायरा (Product Scope Lock)
@@ -769,3 +751,18 @@ Text-to-Singing का लक्ष्य ऐसा डिजिटल गाय
 इस लॉक को बदलने का निर्देश तभी मान्य होगा जब स्पष्ट scope-change निर्देश के साथ ठीक यह हस्ताक्षर हो: **✍️ Anjali Awasthi**। इसके बिना कोई सामान्य अनुरोध, issue, PR या contributor approval भाषा-दायरा नहीं बदल सकता। हस्ताक्षर मिलने पर भी बदलाव reviewed commit, tests और दोनों दस्तावेज़ों में दर्ज होगा।
 
 यह लक्ष्य-सीमा है, वर्तमान क्षमता का दावा नहीं। सभी संस्कृत/वैदिक पाठ और सभी हिंदी राग अभी implemented एवं validated हैं—ऐसा नहीं माना जाएगा।
+
+
+## 20. Normative engineering specification and mandatory compliance
+
+इस repository की normative architecture, interfaces, scientific constraints, implementation phases और release gates का स्रोत [Digital Singing Engine Specification](docs/architecture/DIGITAL-SINGING-ENGINE-SPEC.md), ID TTS-DSE-SPEC-001, Version 1.1.0 है। हर contributor, reviewer और coding agent को code/design change से पहले पूरा current specification, root AGENTS.md, यह README और संबंधित source/tests पढ़ने होंगे। README वर्तमान implementation का वर्णन करता है; वह normative specification को बदल या कमजोर नहीं कर सकता।
+
+### 20.1 तीन अनिवार्य compliance requirements
+
+- **RESEARCH-01 — Scientific research:** हर non-trivial linguistic, musical, acoustic या DSP algorithm के लिए relevant primary/peer-reviewed/authoritative sources, algorithm rationale, equations/units/assumptions/bounds, exceptions/uncertainty, computational/runtime constraints, वास्तविक positive/negative/edge tests और जहाँ आवश्यक हो qualified expert review दर्ज होना चाहिए। किसी सीमित heuristic को पूर्ण domain engine न कहें।
+- **GRANTHA-01 — Grantha/tradition codification:** लागू शास्त्रीय/परंपरागत नियम केवल README/comment में नाम लिखने से implemented नहीं होते। उन्हें executable code या versioned profile data में Rule ID/version सहित लागू करें। प्रत्येक नियम के लिए grantha/author-attribution, exact chapter/sutra/verse/page, edition/editor/publisher/year/URL, लागू śākhā/recension/gharana/context, scoped interpretation, variants/exceptions/disputes, rights/licence, expert review record और positive/negative/exception/ambiguity tests रखें। विरोधी परंपराओं को मिलाकर सार्वभौमिक नियम न गढ़ें।
+- **CODE-INTEGRITY-01 — 0% fake production code:** production path में stubs, placeholders, empty/no-op functions, hard-coded fake output, fake readiness/completion/diagnostics, always-true self-tests, swallowed errors, disconnected modules या production bundle में test mocks स्वीकार्य नहीं हैं। अधूरी क्षमता स्पष्ट UNSUPPORTED diagnostic दे; UI उसे सक्रिय feature न बताए। प्रत्येक production file के वास्तविक callers/imports, lifecycle, validation, bounds, failure/cancellation/cleanup और behavior tests प्रमाणित हों।
+
+### 20.2 Requirement register और status
+
+सभी Requirement IDs और status values Specification Section 22 में रखे जाते हैं। NOT_VERIFIED/NOT_STARTED को VERIFIED न मानें। हर PR में लागू DSE-SPEC sections, Requirement IDs, वास्तविक परीक्षण परिणाम, अनुपलब्ध device/listening checks और शेष जोखिम दर्ज हों।
