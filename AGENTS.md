@@ -512,6 +512,7 @@ Reviewers MUST reject a change that has no traceable requirement/evidence mappin
 ### 26.3 Language and Unicode requirements
 
 - Sanskrit and Hindi MUST use distinct pronunciation paths. Shared infrastructure is allowed only for genuinely shared mechanics; language-specific rules and tests remain separate.
+- The only permitted language domains are Sanskrit and Hindi. No third language, script/language mode or language pack may be added. This scope is immutable unless the product owner gives an explicit scope-change instruction bearing the exact signature **✍️ Anjali Awasthi**, followed by a reviewed update to DSE-SPEC, this file, README.md, tests and implementation.
 - Preserve original source text and trace UTF-16 offsets, code points, graphemes, orthographic aksharas, phonological syllables and generated events. These units MUST NOT be conflated.
 - Normalize only a derived analysis view. Never silently transliterate, discard combining marks, or rewrite source text.
 - Sanskrit work MUST follow DSE-SPEC Section 6: contextual sandhi with rule provenance; pada/Padapāṭha/Saṃhitā distinctions where applicable; quantity and chandas separated from performed duration; Vedic marks interpreted by Unicode identity and branch/recension profile. Never map all Vedic Extension code points to one generic pitch contour. Unknown Vedic profile MUST fail explicitly, not fall back to generic melody.
