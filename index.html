@@ -170,6 +170,18 @@
         <label class="is-hidden" for="sourceText">गायन के लिए पाठ</label>
         <textarea id="sourceText" class="text-entry" spellcheck="false" lang="sa" placeholder="यहाँ संस्कृत मंत्र, श्लोक या स्तोत्र लिखें…"></textarea>
         <p class="helper" id="textHelper">मूल पाठ ज्यों का त्यों इंजन को भेजा जाएगा। अक्षर, मात्रा या संयुक्ताक्षर अपने-आप नहीं बदले जाएँगे।</p>
+        <div class="music-settings" id="musicSettings">
+          <div class="section-heading"><h2>हिंदी संगीत-व्याकरण</h2><span class="language-note">प्रायोगिक प्रोफ़ाइल</span></div>
+          <label for="ragaSelect">राग</label>
+          <select id="ragaSelect">
+            <option value="yaman">यमन</option><option value="bhairav">भैरव</option><option value="kafi">काफी</option>
+          </select>
+          <label for="talaSelect">ताल</label>
+          <select id="talaSelect">
+            <option value="teentaal">तीनताल (16 मात्रा)</option><option value="dadra">दादरा (6 मात्रा)</option><option value="keherwa">कहरवा (8 मात्रा)</option>
+          </select>
+          <p class="helper">ये सीमित नियम-आधारित profiles हैं; पूर्ण घराना-परंपरा, सभी राग, ठुमरी/खयाल की गायकी या ताल-वाद्य की ध्वनि अभी शामिल नहीं है।</p>
+        </div>
 
         <div class="section-heading">
           <h2 id="mediaHeading">अपना मीडिया चुनें</h2>
@@ -626,6 +638,8 @@
           const singingTask = engine.sing({
             text: originalText,
             language: selectedLanguage,
+            raga: elements.ragaSelect.value,
+            tala: elements.talaSelect.value,
             onLineStart: onCurrentLine,
             onComplete: finishSession,
             onError: failSession
