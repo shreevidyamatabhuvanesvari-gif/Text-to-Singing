@@ -433,7 +433,7 @@ ES modules और dynamic imports की विश्वसनीय जाँ�
 5. UI provider readiness की जाँच करता है। आवश्यक provider/engine उपलब्ध न हो तो status/error दिखना चाहिए।
 6. Immersive session से बाहर आने या cancellation के लिए Escape या display पर tap करें।
 
-**सीमा:** P1 completion-contract mismatch के कारण audio audible होने पर भी provider line को failed मान सकता है। इसलिए यह वर्तमान UI का प्रयोग-विवरण है, सफल गायन की गारंटी नहीं।
+**सीमा:** P1 completion-contract mismatch का सुधार अभी feature branch पर है। Merge और deployment के बाद browser cache clear/reload तथा वास्तविक playback validation आवश्यक होगी।
 
 ## 12. वर्तमान परीक्षण व्यवस्था और गुणवत्ता सत्यापन
 
@@ -568,7 +568,7 @@ Release को पूर्ण तभी कहें जब समर्थि�
 
 ### 16.2 चरण 0 — Audio completion contract (P0 blocker)
 
-प्रारंभिक audit में engine के AudioWorklet और oscillator fallback natural completion paths { status: "ended" } resolve करते थे, जबकि provider और orchestrator completed === true माँगते थे। इस mismatch को feature branch fix/audio-completion-contract-20261228 में code change से संबोधित किया गया है: अब दोनों natural-end paths { status: "completed", completed: true, cancelled: false } लौटाते हैं; cancellation और failure के परिणाम अलग हैं; provider तथा orchestrator पूरे canonical result को validate करते हैं। यह परिवर्तन अभी main में merge नहीं हुआ है।
+प्रारंभिक audit में engine natural-end पर केवल { status: "ended" } देता था, जबकि provider/orchestrator completed === true माँगते थे। वर्तमान feature branch में PR #1 का adaptive harmonic-noise source और PR #2 का versioned completion contract एकीकृत किए जा रहे हैं। Engine, provider और orchestrator schemaVersion: 1, status, completed तथा cancelled fields validate/forward करेंगे। यह बदलाव अधिक समृद्ध acoustic DSP का आधार है, लेकिन वास्तविक प्राकृतिक महिला गायन की पुष्टि नहीं; इसके लिए browser playback और listening evaluation आवश्यक है।
 
 **काम:** engine, provider और orchestrator के लिए एक versioned result schema लागू करें; natural completion, cancellation और failure के अलग terminal states रखें; AudioWorklet और oscillator fallback दोनों में समान contract लागू करें; duplicate completion, stale session, cancellation race, timeout और interrupted AudioContext सुरक्षित संभालें; provider केवल वास्तविक audio completion पर line complete करे; orchestrator सभी lines पूर्ण होने के बाद ही session complete करे।
 
@@ -582,7 +582,8 @@ Release को पूर्ण तभी कहें जब समर्थि�
 - Regression suite: `node --test tests/audio-completion-contract.test.mjs`
 - GitHub Actions workflow: `.github/workflows/audio-completion-contract.yml`
 - Added checks cover both natural-end code paths, canonical provider success/cancellation results, valid one-line and sequential multi-line orchestration, legacy/contradictory results, and provider rejection.
-- GitHub Actions run [#3](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52355961499) completed successfully; the `audio-completion-contract` job and `Run contract regression tests` step passed.
+- Earlier GitHub Actions run [#13](https://github.com/shreevidyamatabhuvanesvari-gif/Text-to-Singing/actions/runs/52439809655) passed for the pre-integration completion-contract revision. The integrated adaptive-source/schema revision must run CI again.
+- New regression cases cover source version, jitter/shimmer DSP, versioned engine/provider/orchestrator results, root-cause propagation, and cache-busted imports.
 - These tests and source checks are not a substitute for a real browser AudioContext/AudioWorklet playback test. Gate 0 remains IN_PROGRESS until actual audio is verified on declared browser/device targets.
 
 ### 16.3 चरण 1 — Sanskrit और Hindi pronunciation engines अलग करना
