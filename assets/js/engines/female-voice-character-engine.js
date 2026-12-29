@@ -1,17 +1,17 @@
 /* Swar-Sadhika — Female Voice Character DSP Engine (Part 2)
- * Version 0.1.0
+ * Version 0.1.1
  * Model-free local voice transformation:
  * dual-read-head delay-line pitch shifting + vocal spectral-envelope shaping.
  * No pretrained model, neural network, audio sample bank, remote API, server, or fetch.
  * This is a DSP character stage, not a guarantee of indistinguishable human voice.
  */
 
-export const FEMALE_VOICE_CHARACTER_ENGINE_VERSION = "0.1.0";
+export const FEMALE_VOICE_CHARACTER_ENGINE_VERSION = "0.1.1";
 export const FEMALE_VOICE_CHARACTER_ENGINE_ID = "SWR-FEMALE-VOICE-CHARACTER-P2-01";
 
 const PRESETS = Object.freeze({
   "soft-feminine": Object.freeze({
-    pitchShiftSemitones: 1.8,
+    pitchShiftSemitones: 0,
     lowShelfDb: -1.35,
     bodyDb: -0.55,
     presenceDb: 1.35,
@@ -21,7 +21,7 @@ const PRESETS = Object.freeze({
     outputGain: 0.94
   }),
   "clear-feminine": Object.freeze({
-    pitchShiftSemitones: 2.35,
+    pitchShiftSemitones: 0,
     lowShelfDb: -1.7,
     bodyDb: -0.75,
     presenceDb: 1.7,
@@ -31,7 +31,7 @@ const PRESETS = Object.freeze({
     outputGain: 0.91
   }),
   "gentle-feminine": Object.freeze({
-    pitchShiftSemitones: 1.25,
+    pitchShiftSemitones: 0,
     lowShelfDb: -0.9,
     bodyDb: -0.35,
     presenceDb: 1.0,
@@ -205,26 +205,28 @@ export async function createFemaleVoiceCharacterEngine(options = {}) {
   let pitchShiftApplied = false;
   let fallbackReason = "";
 
-  try {
-    await ensurePitchWorklet(context, host);
-    pitchNode = new host.AudioWorkletNode(context, PROCESSOR_NAME, {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      outputChannelCount: [1],
-      channelCount: 1,
-      processorOptions: {
-        minDelaySeconds: MIN_DELAY_SECONDS,
-        delayRangeSeconds: DELAY_RANGE_SECONDS
-      }
-    });
-    const pitchParameter = pitchNode.parameters && pitchNode.parameters.get("pitchRatio");
-    if (!pitchParameter) throw new Error("Pitch ratio AudioParam उपलब्ध नहीं है।");
-    pitchParameter.setValueAtTime(settings.pitchRatio, startAt);
-    pitchShiftApplied = settings.pitchShiftSemitones > 0.01;
-    nodes.push(pitchNode);
-  } catch (error) {
-    fallbackReason = String(error && error.message || error || "Pitch-shifter unavailable");
-    pitchNode = null;
+  if (settings.pitchShiftSemitones > 0.01) {
+    try {
+      await ensurePitchWorklet(context, host);
+      pitchNode = new host.AudioWorkletNode(context, PROCESSOR_NAME, {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+        channelCount: 1,
+        processorOptions: {
+          minDelaySeconds: MIN_DELAY_SECONDS,
+          delayRangeSeconds: DELAY_RANGE_SECONDS
+        }
+      });
+      const pitchParameter = pitchNode.parameters && pitchNode.parameters.get("pitchRatio");
+      if (!pitchParameter) throw new Error("Pitch ratio AudioParam उपलब्ध नहीं है।");
+      pitchParameter.setValueAtTime(settings.pitchRatio, startAt);
+      pitchShiftApplied = true;
+      nodes.push(pitchNode);
+    } catch (error) {
+      fallbackReason = String(error && error.message || error || "Pitch-shifter unavailable");
+      pitchNode = null;
+    }
   }
 
   const highPass = configureBiquad(context, "highpass", 88, 0, 0.72, startAt);
@@ -271,7 +273,7 @@ export async function createFemaleVoiceCharacterEngine(options = {}) {
     return Object.freeze({
       version: FEMALE_VOICE_CHARACTER_ENGINE_VERSION,
       engineId: FEMALE_VOICE_CHARACTER_ENGINE_ID,
-      architecture: "dual-read-head-delay-line-pitch-shift-plus-vocal-spectral-envelope",
+      architecture: pitchNode ? "optional-delay-line-pitch-shift-plus-vocal-spectral-envelope" : "native-source-pitch-plus-vocal-spectral-envelope",
       preset: settings.preset,
       pitchShiftSemitones: currentPitchShiftSemitones,
       pitchRatio: Math.pow(2, currentPitchShiftSemitones / 12),
@@ -336,7 +338,7 @@ export function selfTest() {
   add("no-model-no-network-contract",
     !PITCH_WORKLET_SOURCE.includes("fetch(") &&
     !PITCH_WORKLET_SOURCE.includes("WebSocket") &&
-    FEMALE_VOICE_CHARACTER_ENGINE_VERSION === "0.1.0");
+    FEMALE_VOICE_CHARACTER_ENGINE_VERSION === "0.1.1");
   return Object.freeze({
     module: "female-voice-character-engine-part2",
     engineVersion: FEMALE_VOICE_CHARACTER_ENGINE_VERSION,
