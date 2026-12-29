@@ -4,7 +4,7 @@
 
 Text-to-Singing का उद्देश्य लिखित पाठ को समझकर उसे सही उच्चारण, उचित स्वर-विस्तार, संगीत-संगति और अभिव्यक्ति के साथ डिजिटल गायन में बदलना है। यह केवल text-to-audio converter या ध्वनि उत्पन्न करने वाला demo नहीं होना चाहिए। यह एक संपूर्ण application होना चाहिए जिसमें उपयोगकर्ता पाठ दे, सिस्टम उसकी भाषा और संरचना समझे, गायन की योजना बनाए, वास्तविक audio उत्पन्न करे, playback पूरा करे और सफलता या त्रुटि की सही जानकारी दे।
 
-**वर्तमान स्थिति:** परियोजना अभी prototype तथा research-and-development अवस्था में है। Repository में स्थानीय browser-based DSP, देवनागरी text processing, vocal-tract approximation और voice-character processing के आधारभूत modules हैं। परंतु मुख्य end-to-end workflow में engine/provider completion-contract की महत्वपूर्ण समस्या है। भाषा-विशिष्ट phonology, संगीतशास्त्र, प्राकृतिकता, browser testing और release-readiness के कार्य भी शेष हैं। इसलिए इसे अभी production-ready, सर्वभाषी, राग-प्रमाणित या मानव-गायिका के समकक्ष ऐप नहीं माना जाना चाहिए।
+**वर्तमान स्थिति:** परियोजना अभी prototype तथा research-and-development अवस्था में है। Repository में स्थानीय browser-based DSP, देवनागरी text processing, vocal-tract approximation और voice-character processing के आधारभूत modules हैं। परंतु मुख्य end-to-end workflow में engine/provider completion-contract की महत्वपूर्ण समस्या है। भाषा-विशिष्ट phonology, संगीतशास्त्र, प्राकृतिकता, browser testing और release-readiness के कार्य भी शेष हैं। इसलिए इसे अभी production-ready, राग-प्रमाणित या मानव-गायिका के समकक्ष ऐप नहीं माना जाना चाहिए।
 
 ---
 
@@ -261,7 +261,7 @@ female-voice-profile-analyzer.js स्थानीय audio samples से pitc
 
 ## 7. भाषा और उच्चारण की आवश्यकताएँ
 
-एक ही Devanagari script में लिखे जाने का अर्थ यह नहीं कि हर भाषा का उच्चारण एक जैसा है।
+एक ही Devanagari script में लिखे जाने पर भी संस्कृत और हिंदी का उच्चारण एक जैसा नहीं होता।
 
 ### 7.1 आवश्यक linguistic distinctions
 
@@ -285,9 +285,9 @@ female-voice-profile-analyzer.js स्थानीय audio samples से pitc
 - सामान्य आधुनिक हिंदी।
 - भजन और devotional singing।
 - खयाल तथा अन्य raga-based classical styles।
-- क्षेत्रीय भाषाएँ, बोलियाँ और अन्य performance traditions।
+- केवल संस्कृत और हिंदी की संबंधित उच्चारण/गायन-परंपराएँ; अन्य भाषाएँ scope से बाहर हैं।
 
-प्रत्येक नई भाषा या शैली के लिए अलग specification, विश्वसनीय स्रोत, examples, exceptions और evaluation corpus आवश्यक होगा।
+संस्कृत/हिंदी के भीतर प्रत्येक नई वैदिक पाठ-परंपरा, राग या गायन-शैली के लिए अलग specification, विश्वसनीय स्रोत, examples, exceptions और evaluation corpus आवश्यक होगा।
 
 ## 8. संगीत और गायन की आवश्यकताएँ
 
@@ -598,7 +598,7 @@ Browser suite AudioWorklet, oscillator fallback, non-silent Web Audio graph outp
 
 ### 16.1 100% पूर्णता की परिभाषा
 
-"100% पूर्ण" का अर्थ है: उस release के लिए घोषित और versioned product scope की हर core capability implemented, integrated, tested और घोषित browser/device पर समर्थित हो। इसका अर्थ हर भाषा, हर राग, हर गायिका या हर भविष्य की सुविधा का सार्वभौमिक समर्थन नहीं है।
+"100% पूर्ण" का अर्थ है: उस release के लिए घोषित और versioned product scope की हर core capability implemented, integrated, tested और घोषित browser/device पर समर्थित हो। इसका अर्थ locked Sanskrit/Hindi scope के भीतर घोषित सभी क्षमताएँ हैं; हर राग या वैदिक पाठ-परंपरा का समर्थन अलग से सत्यापित होगा।
 
 Release को पूर्ण तभी कहें जब समर्थित भाषाएँ, scripts, singing styles, workflows और browser/device matrix प्रकाशित हों; सभी core workflows end-to-end सफल हों; कोई release-blocking defect खुला न हो; सभी लागू gates VERIFIED हों; हर परिणाम release commit से जुड़ा reproducible evidence रखता हो; और README की स्थिति वास्तविक implementation से मेल खाती हो।
 
@@ -682,7 +682,7 @@ Monitoring, uptime या incident response का दावा तभी कर
 
 ## 17. योगदान और code-change प्रक्रिया
 
-Code या architecture बदलने से पहले AGENTS.md पढ़ना आवश्यक है। इसमें 25 sections हैं। सामान्य engineering नियमों के साथ Section 23 में Text-to-Singing के स्वीकृत मूल गायन-डिज़ाइन सिद्धांत और product-specific non-negotiable invariants दिए गए हैं। इनमें भाषा/संगीत/स्वर-मॉडल की पृथक जिम्मेदारियाँ, वर्तमान UI media preview की सीमाएँ, future scope के लिए product-owner approval और प्रत्येक नई भाषा/शैली के लिए अलग validation शामिल हैं।
+Code या architecture बदलने से पहले AGENTS.md पढ़ना आवश्यक है। इसमें 25 sections हैं। सामान्य engineering नियमों के साथ Section 23 में Text-to-Singing के स्वीकृत मूल गायन-डिज़ाइन सिद्धांत और product-specific non-negotiable invariants दिए गए हैं। इनमें भाषा/संगीत/स्वर-मॉडल की पृथक जिम्मेदारियाँ, वर्तमान UI media preview की सीमाएँ, केवल संस्कृत और हिंदी का अपरिवर्तनीय language lock तथा इसे बदलने के लिए ठीक ✍️ Anjali Awasthi हस्ताक्षर की अनिवार्यता शामिल है।
 
 सामान्य प्रक्रिया:
 
@@ -749,3 +749,17 @@ Text-to-Singing का लक्ष्य ऐसा डिजिटल गाय
 **पहली प्राथमिकता अधिक features जोड़ना नहीं, बल्कि मौजूदा मुख्य workflow को पूरी तरह कार्यशील और विश्वसनीय बनाना है।** उसके बाद भाषा, संगीत, स्वर-शरीर-विज्ञान, प्राकृतिकता, personalization और release quality को चरणबद्ध रूप से विकसित और प्रमाणित किया जाएगा।
 
 **Audit reference:** repository/app source audit, 28 दिसंबर 2026; code snapshot commit 151d5d8d9dd8901efdab5db9907b65acdfd176b2। README audit/update के समय मुख्य documentation HEAD fef151c5f4d89957d7e4d5cfa5d2a2812d11c1fe था; संबंधित engine/UI source files का code snapshot अपरिवर्तित मिला। Code में बदलाव होने पर implementation status, known issues, commands, tests और links का पुनः सत्यापन करें।
+
+
+## 🔒 अपरिवर्तनीय भाषा-दायरा (Product Scope Lock)
+
+इस ऐप में केवल दो भाषाएँ होंगी:
+
+1. **संस्कृत:** सभी लक्षित श्लोक, मंत्र, स्तोत्र और वैदिक ऋचाएँ। वैदिक उदात्त, अनुदात्त, स्वरित, स्वर-चिह्न और पाठ-परंपराओं का समर्थन अलग validation के बाद ही घोषित होगा।
+2. **हिंदी:** प्रमुख हिंदुस्तानी रागों के हिंदी गीत/रचनाएँ। प्रत्येक राग, ताल, लय और गायन-शैली के नियम अलग विकसित और सत्यापित होंगे।
+
+यहाँ “सार्वभौमिक टेक्स्ट” का अर्थ केवल संस्कृत की इन पाठ-श्रेणियों और हिंदी के प्रमुख रागों के गीतों से है—सभी भाषाओं से नहीं। अंग्रेज़ी, उर्दू या कोई अन्य तीसरी भाषा/लिपि/भाषाई मोड इस ऐप के दायरे में नहीं होगा।
+
+इस लॉक को बदलने का निर्देश तभी मान्य होगा जब स्पष्ट scope-change निर्देश के साथ ठीक यह हस्ताक्षर हो: **✍️ Anjali Awasthi**। इसके बिना कोई सामान्य अनुरोध, issue, PR या contributor approval भाषा-दायरा नहीं बदल सकता। हस्ताक्षर मिलने पर भी बदलाव reviewed commit, tests और दोनों दस्तावेज़ों में दर्ज होगा।
+
+यह लक्ष्य-सीमा है, वर्तमान क्षमता का दावा नहीं। सभी संस्कृत/वैदिक पाठ और सभी हिंदी राग अभी implemented एवं validated हैं—ऐसा नहीं माना जाएगा।
