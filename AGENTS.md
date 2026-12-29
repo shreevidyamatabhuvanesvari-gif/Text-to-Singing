@@ -497,6 +497,8 @@ Every non-trivial pull request/change MUST identify:
 - unit, integration, browser, device and/or listening tests required;
 - actual test commands/results, unavailable checks and remaining risks;
 - documentation, compatibility, cache and migration updates.
+- a research/decision record for each non-trivial algorithm and, where applicable, an exact rule-provenance record as defined in Sections 26.9–26.10;
+- evidence that the changed file is connected to its real runtime callers and that no fake/stubbed behavior enters the production path, as defined in Section 26.11.
 
 Reviewers MUST reject a change that has no traceable requirement/evidence mapping, silently weakens a locked requirement, or claims more than its evidence supports.
 
@@ -564,3 +566,62 @@ Precedence for technical behavior:
 
 If a real contradiction is found between DSE-SPEC and a locked product-owner instruction, stop and request explicit resolution; do not choose whichever is easier. A specification amendment must be reviewed, versioned, and reflected in AGENTS.md, README.md, code, tests and the requirement register as applicable.
 
+
+
+### 26.9 Scientific research and implementation completeness (RESEARCH-01, FILE-COMPLETE-01)
+
+Every added or materially changed file MUST make a demonstrable contribution to the locked product objective and at least one DSE-SPEC Requirement Register ID. Before implementation, record the user/product problem, supported language/style/tradition profile, research basis, intended runtime path, dependencies, interfaces, tests and acceptance evidence. A decorative abstraction, extra code volume or disconnected helper is not progress.
+
+For every non-trivial linguistic, musical, acoustic or DSP behavior, the implementation/change record MUST contain:
+- relevant primary sources, peer-reviewed research or authoritative technical references, with stable citation/URL and publication/edition details where available;
+- the selected algorithm or model and the reason it satisfies the declared requirement and profile;
+- mathematical definitions, units, parameter meanings, assumptions, bounded ranges, boundary conditions and numerical-stability considerations where applicable;
+- known exceptions, uncertainty, competing interpretations and explicitly unsupported cases;
+- computational cost, sample-rate/browser/device implications, real-time constraints and failure behavior where applicable;
+- reproducible positive, negative, edge-case and regression tests that exercise the actual behavior;
+- qualified linguistic, Vedic, musicological, acoustic or DSP review when the domain requires it.
+
+Do not describe an algorithm as exhaustive, universally applicable, scientifically complete or validated beyond the exact scope established by sources, corpus, exceptions, tests and expert review. When evidence is incomplete or traditions conflict, implement only a justified bounded subset and return an explicit unsupported/ambiguous diagnostic. Simplicity is acceptable only when it is complete and scientifically justified for its declared responsibility; complexity by itself is not evidence of quality.
+
+Each production file MUST declare its responsibility and have a traceable import/call/runtime path to the real application or to an App-used capability. Its public functions, inputs/outputs, units, bounds, dependencies, ownership, lifecycle, errors, cancellation and cleanup MUST be reviewed and exercised. Files with no real caller, no runtime contribution or no actual behavior test MUST NOT be marked complete or merged as completed product capability.
+
+### 26.10 Grantha, śāstra and tradition-rule codification (GRANTHA-01)
+
+Where an applicable rule for pronunciation, recitation, sandhi, chandas, Vedic accent, raga, tala, laya or musical ornament is grounded in an authoritative grantha or established teaching/performance tradition, implementation MUST research the applicable source and encode the rule in executable code or versioned machine-readable profile data. A source title in README, an explanatory comment, an unconnected data file or a UI description is not implementation.
+
+Every encoded textual/traditional rule MUST have a traceable provenance record containing, as applicable:
+- work/grantha title and author, compiler or tradition attribution; uncertain authorship MUST be labelled unknown/attributed rather than guessed;
+- exact chapter/adhyaya, section, sutra, verse/śloka, page or another stable locator;
+- edition, editor, publisher, publication year, translation/commentary and source URL or catalogue identifier;
+- applicable language and the precise śākhā/recension, gharana, sampradāya, region, period or performance context;
+- the source rule and the project's scoped interpretation;
+- known variants, exceptions, disputes and the reason for selecting a profile-specific interpretation;
+- rights/licence and access restrictions for any corpus, notation, text or recording used;
+- reviewer/review-record identity, relevant qualification and approval date/version.
+
+Each rule MUST have a stable Rule ID and version, domain/profile ID, preconditions, effect on pronunciation/music/gesture, exceptions, source links and associated fixtures. Tests MUST cover valid application, non-applicable contexts, known exceptions, conflicting/ambiguous sources and source-to-output traceability. Positive tests alone are insufficient. Do not merge conflicting śākhās, gharanas, recensions or historical traditions into an invented universal rule. When profile identity or source applicability is unclear, preserve the text and return an explicit unsupported/ambiguous result.
+
+For Sanskrit/Vedic work, distinguish grammar, śikṣā/phonetics, prātiśākhya, chandas and branch-specific recitation sources. For Hindustani music, distinguish theoretical treatises, raga/tala descriptions, gharana-specific practice and current performance evidence. Apply a source only within its justified context.
+
+### 26.11 Zero-fake production code and complete-file gate (CODE-INTEGRITY-01)
+
+**Production requirement: 0% fake, simulated or pretend implementation.** Every file merged to the production branch MUST fully implement its declared responsibility or explicitly fail closed with a stable `UNSUPPORTED`/capability diagnostic. An incomplete feature MUST NOT be exposed as active, ready, successful or complete.
+
+Production paths MUST NOT contain or invoke:
+- placeholder/stub functions returning plausible defaults or success without doing the required work;
+- required TODO/FIXME behavior left unimplemented, empty/no-op functions, dummy/sample output represented as generated user output, or hard-coded pitch/phoneme/audio outputs represented as dynamic synthesis;
+- fake readiness, fake completion, fake diagnostics, swallowed errors, empty catch blocks or silent fallbacks that conceal unsupported behavior;
+- self-tests that always return true, tests that only assert a helper returns true or exists, or assertions disconnected from the real runtime contract;
+- dead/unreachable modules presented as active features, disconnected modules, controls not connected to the actual provider/renderer, or test mocks wired into the production bundle.
+
+Mocks, stubs, synthetic fixtures, sample data and simulated responses MAY exist only in isolated test code or explicitly labelled development fixtures. They MUST be clearly named, scoped, documented and prevented from entering the production bundle. A deterministic synthetic signal for a DSP unit test MUST NOT be presented as the app's generated singing result or as perceptual evidence.
+
+A production file is eligible for merge only after reviewers verify that:
+1. every declared public function/path is implemented or explicitly gated as unsupported;
+2. imports, exports, callers and lifecycle ownership are real and exercised;
+3. input validation, parameter bounds, failure handling, cancellation and cleanup are implemented;
+4. no prohibited fake/placeholder pattern is present in production execution paths;
+5. tests exercise real behavior and integration rather than self-reported readiness;
+6. the file's supported scope, limitations and evidence are recorded and required reviews pass.
+
+The zero-fake rule does NOT require every future feature to be built immediately. It requires incomplete capabilities to remain honestly unsupported rather than being represented by pretend success. A file that merely passes syntax checks, loads, returns non-silent audio or passes its own self-test is not thereby complete.
