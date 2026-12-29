@@ -620,9 +620,17 @@ export function createVocalSingingEngine(options = {}) {
 
   function releaseSources(run) {
     if (!run) return;
+    if (run.timeoutId != null) {
+      const clear = host.clearTimeout || clearTimeout;
+      try { clear(run.timeoutId); } catch (_) {}
+      run.timeoutId = null;
+    }
     run.nodes.forEach(node => {
       try { if (typeof node.stop === "function") node.stop(); } catch (_) {}
       try { if (typeof node.disconnect === "function") node.disconnect(); } catch (_) {}
+      if (node.port && typeof node.port.close === "function") {
+        try { node.port.close(); } catch (_) {}
+      }
     });
     run.nodes.length = 0;
   }
@@ -631,6 +639,10 @@ export function createVocalSingingEngine(options = {}) {
     if (!run || run.finished) return;
     run.finished = true;
     releaseSources(run);
+    if (vocalTractEngine) {
+      try { vocalTractEngine.dispose(); } catch (_) {}
+      vocalTractEngine = null;
+    }
     if (voiceCharacterEngine) {
       try {
         voiceCharacterEngine.dispose();
@@ -703,7 +715,7 @@ export function createVocalSingingEngine(options = {}) {
     }
     const volume = safeNumber(inputOptions.volume, 0.76, 0.05, 1);
     masterGain.gain.setTargetAtTime(volume, audio.currentTime, 0.035);
-    const run = { nodes: [], finished: false, resolve: null, startTime: audio.currentTime + 0.09, plan };
+    const run = { nodes: [], finished: false, resolve: null, timeoutId: null, startTime: audio.currentTime + 0.09, plan };
     const promise = new Promise(resolve => { run.resolve = resolve; });
     active = run;
     initializing = null;
@@ -1008,7 +1020,27 @@ export function createVocalSingingEngine(options = {}) {
       });
 
       const endTime = Math.max(cursor, run.startTime + plan.totalDuration) + 0.08;
+      const timeoutMs = Math.max(5000, Math.ceil((endTime - audio.currentTime) * 1000) + 5000);
+      const scheduleTimeout = host.setTimeout || setTimeout;
+      run.timeoutId = scheduleTimeout(() => {
+        if (active === run && !run.finished) {
+          completeRun(run, { schemaVersion: 1, status: "failed", completed: false,
+            cancelled: false, reason: "AUDIO_COMPLETION_TIMEOUT", code: "AUDIO_COMPLETION_TIMEOUT" });
+        }
+      }, timeoutMs);
       if (usingWorklet) {
+        voiceSource.port.onmessageerror = () => {
+          if (active === run && !run.finished) completeRun(run, {
+            schemaVersion: 1, status: "failed", completed: false, cancelled: false,
+            reason: "AUDIO_WORKLET_MESSAGE_ERROR", code: "AUDIO_WORKLET_MESSAGE_ERROR"
+          });
+        };
+        voiceSource.onprocessorerror = () => {
+          if (active === run && !run.finished) completeRun(run, {
+            schemaVersion: 1, status: "failed", completed: false, cancelled: false,
+            reason: "AUDIO_WORKLET_PROCESSOR_ERROR", code: "AUDIO_WORKLET_PROCESSOR_ERROR"
+          });
+        };
         voiceSource.port.postMessage({ type: "stopAt", frame: Math.ceil(endTime * audio.sampleRate) });
       } else {
         voiceSource.onended = () => {
