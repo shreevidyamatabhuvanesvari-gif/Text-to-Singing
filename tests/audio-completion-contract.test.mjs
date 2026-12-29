@@ -68,7 +68,7 @@ test("waveguide self-test no longer returns a hard-coded success", () => {
 });
 
 test("adaptive female-register DSP source replaces the previous LF source", () => {
-  assert.match(engineSource, /VOCAL_SINGING_ENGINE_VERSION = "0\\.10\\.0"/);
+  assert.ok(engineSource.includes('VOCAL_SINGING_ENGINE_VERSION = "0.10.0"'));
   assert.match(engineSource, /function createNaturalGlottalTable/);
   assert.match(engineSource, /cycleJitterCents/);
   assert.match(engineSource, /cycleGain/);
