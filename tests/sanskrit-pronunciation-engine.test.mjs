@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {analyzeSanskritText,selfTest} from "../assets/js/engines/sanskrit-pronunciation-engine.js";
+import {analyzeSanskritText,sanskritPronunciationSelfTest as selfTest} from "../assets/js/engines/combined-singing-support.js?v=20261230-01";
 test("Sanskrit engine self-test passes",()=>assert.equal(selfTest().status,"PASSED"));
 test("preserves exact source and grapheme spans",()=>{const s="नमः शिवाय।",o=analyzeSanskritText(s);assert.equal(o.events.map(e=>e.source).join(""),s);for(const e of o.events)assert.equal(s.slice(e.sourceStart,e.sourceEnd),e.source);});
 test("classifies vowel length and matras",()=>{const a=analyzeSanskritText("अ आ कि की कु कू").events.filter(e=>e.type==="akshara");assert.deepEqual(a.map(e=>e.vowel),["a","aa","i","ii","u","uu"]);assert.deepEqual(a.map(e=>e.vowelLength),["short","long","short","long","short","long"]);});
