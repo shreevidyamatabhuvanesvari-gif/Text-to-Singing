@@ -6,17 +6,20 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const engineSource = await readFile(path.join(root, "assets/js/engines/vocal-singing-engine.js"), "utf8");
-const providerSource = await readFile(path.join(root, "assets/js/engines/combined-singing-support.js"), "utf8");
+const corePath = path.join(root, "assets/js/engines/combined-female-singing-engine.js");
+const supportPath = path.join(root, "assets/js/engines/combined-singing-support.js");
+const engineSource = await readFile(corePath, "utf8");
+const providerSource = await readFile(supportPath, "utf8");
 const orchestratorSource = await readFile(path.join(root, "assets/js/engines/text-to-singing-engine.js"), "utf8");
-
 const indexHtml = await readFile(path.join(root, "index.html"), "utf8");
-
-const engineModule = await import(pathToFileURL(path.join(root, "assets/js/engines/vocal-singing-engine.js")).href + "?contract-test=1");
+const engineModule = await import(pathToFileURL(corePath).href + "?contract-test=1");
+const supportModule = await import(pathToFileURL(supportPath).href + "?contract-test=1");
 const engineSelfTest = engineModule.selfTest();
-
-const voiceCharacterModule = await import(pathToFileURL(path.join(root, "assets/js/engines/female-voice-character-engine.js")).href + "?pitch-preservation-test=1");
-const voiceCharacterSource = await readFile(path.join(root, "assets/js/engines/female-voice-character-engine.js"), "utf8");
+const voiceCharacterModule = {
+  resolveFemaleVoiceCharacterSettings: engineModule.resolveFemaleVoiceCharacterSettings,
+  selfTest: engineModule.femaleVoiceCharacterSelfTest
+};
+const voiceCharacterSource = engineSource;
 const voiceCharacterSelfTest = voiceCharacterModule.selfTest();
 
 test("female voice-character engine preserves the synthesized fundamental pitch", () => {
@@ -50,7 +53,7 @@ test("the real vocal engine self-test passes in Node runtime", () => {
 
 
 test("vocal engine plans explicit non-repeating neutral contour without default eight-note loop", () => {
-  const engine = engineModule.createVocalSingingEngine({ target: {} });
+  const engine = engineModule.createVocalSingingEngine({ target: {}, analysisTools: supportModule.createAnalysisTools() });
   const plan = engine.prepareText("कमल कमल", { language: "hi" });
   const frequencies = plan.events.filter(event => event.type === "akshara" && !event.consonantOnly)
     .map(event => Math.round(event.frequency * 100) / 100);
