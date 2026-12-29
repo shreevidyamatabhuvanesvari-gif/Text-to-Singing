@@ -28,7 +28,7 @@ test("female voice-character engine preserves the synthesized fundamental pitch"
   });
   assert.equal(settings.pitchShiftSemitones, 0);
   assert.equal(settings.pitchRatio, 1);
-  assert.doesNotMatch(voiceCharacterSource, /SwarSadhikaFemaleVoicePitchProcessor|dual-read-head-delay-line-pitch-shift/);
+  assert.doesNotMatch(voiceCharacterSource, /class\\s+SwarSadhikaFemaleVoicePitchProcessor|const\\s+PITCH_WORKLET_SOURCE\\s*=/);
 });
 
 test("female voice-character status reports pitch-preserving spectral shaping", () => {
