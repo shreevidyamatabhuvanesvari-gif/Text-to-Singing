@@ -24,6 +24,49 @@ test("the real vocal engine self-test passes in Node runtime", () => {
   assert.ok(engineSelfTest.total >= 20);
 });
 
+
+test("vocal engine plans explicit non-repeating neutral contour without default eight-note loop", () => {
+  const engine = engineModule.createVocalSingingEngine({ target: {} });
+  const plan = engine.prepareText("कमल कमल", { language: "hi" });
+  const frequencies = plan.events.filter(event => event.type === "akshara" && !event.consonantOnly)
+    .map(event => Math.round(event.frequency * 100) / 100);
+  assert.ok(frequencies.length >= 4);
+  assert.ok(new Set(frequencies).size > 1);
+  assert.doesNotMatch(engineSource, /DEFAULT_MELODY\s*=\s*Object\.freeze\(\[0,\s*2,\s*4,\s*5,\s*7,\s*5,\s*4,\s*2\]\)/);
+});
+
+test("Sanskrit plan retains akshara identity and exact UTF-16 source spans", () => {
+  const engine = engineModule.createVocalSingingEngine({ target: {} });
+  const source = "क्षेत्रम्";
+  const plan = engine.prepareText(source, { language: "sa" });
+  const events = plan.events.filter(event => event.type === "akshara");
+  assert.ok(events.length > 0);
+  for (const event of events) {
+    assert.equal(source.slice(event.sourceStart, event.sourceEnd), event.source);
+  }
+  assert.ok(events.every(event => event.type === "akshara"));
+});
+
+test("unsupported vowel profiles fail closed instead of becoming schwa", () => {
+  const engine = engineModule.createVocalSingingEngine({ target: {} });
+  assert.throws(
+    () => engine.prepareText("ऌ", { language: "sa" }),
+    error => error.code === "UNSUPPORTED_VOWEL_PROFILE"
+  );
+});
+
+test("glottal source honours peak-ratio and damping controls", () => {
+  const source = engineSource;
+  assert.match(source, /settings\.peakRatio/);
+  assert.match(source, /settings\.glottalDamping/);
+  assert.match(source, /nyquistLimitedHarmonics/);
+  assert.match(source, /maximumFundamentalHz/);
+});
+
+test("waveguide self-test no longer returns a hard-coded success", () => {
+  assert.doesNotMatch(engineSource, /function cHasWaveguideConnection\(\)\s*\{\s*return true/);
+});
+
 test("adaptive female-register DSP source replaces the previous LF source", () => {
   assert.match(engineSource, /VOCAL_SINGING_ENGINE_VERSION = "0\.9\.0"/);
   assert.match(engineSource, /function createNaturalGlottalTable/);
