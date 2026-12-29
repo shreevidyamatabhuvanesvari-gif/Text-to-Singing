@@ -195,3 +195,16 @@ test("provider readiness note updates after the local provider successfully load
   await expect(page.locator("#engineNote")).toContainText("स्थानीय DSP गायन Provider पंजीकृत है");
   await expect(page.locator("#engineNote")).not.toContainText("Provider आवश्यक है");
 });
+
+test("Hindi pronunciation path renders non-silent multi-line audio and reports completion", async ({ page }) => {
+  await instrumentWebAudio(page, false);
+  await waitForProvider(page);
+  await page.locator("#langHindi").click();
+  await expect(page.locator("#langHindi")).toHaveAttribute("aria-pressed", "true");
+  const result = await completeMultiLineSinging(page);
+  expect(result.orchestrator.providerRegistered).toBe(true);
+  expect(result.provider.engine.audioContextState).toBe("running");
+  expect(result.audioMeter.nonSilentFrames).toBeGreaterThan(0);
+  expect(result.observedLineIndices).toContain(0);
+  expect(result.observedLineIndices).toContain(1);
+});
