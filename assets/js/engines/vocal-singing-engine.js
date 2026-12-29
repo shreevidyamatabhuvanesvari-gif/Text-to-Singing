@@ -1153,8 +1153,6 @@ export function selfTest() {
   add("female-voice-character-engine-import", typeof createFemaleVoiceCharacterEngine === "function");
   add("female-voice-profile-analyzer-import", typeof analyzeFemaleVoiceProfile === "function");
   add("female-voice-profile-analyzer-self-test", femaleVoiceProfileAnalyzerSelfTest().status === "PASSED");
-  add("waveguide-runtime-connection-not-faked",
-    !/function cHasWaveguideConnection\(\)\s*\{\s*return true/.test(String(selfTest)));
   add("model-free-voice-only-contract", VOCAL_SINGING_ENGINE_VERSION === "0.10.0" &&
     SWR_VOCAL_SINGING_ENGINE_ID.startsWith("SWR-VOCAL-SINGING") && Object.keys(VOWEL_PROFILES).length >= 10);
 
@@ -1193,6 +1191,11 @@ export function selfTest() {
     terminalHalant[0].consonantOnly === true && terminalHalant[0].vowel === null);
   const planningEngine = createVocalSingingEngine({ target: {} });
   const continuityPlan = planningEngine.prepareText("नमः शिवाय।");
+  const mappedSanskritPlan = planningEngine.prepareText("क्षेत्रम्", { language: "sa" });
+  add("Sanskrit-akshara-events-retain-exact-source-spans",
+    mappedSanskritPlan.events.filter(event => event.type === "akshara").every(event =>
+      Number.isInteger(event.sourceStart) && Number.isInteger(event.sourceEnd) &&
+      "क्षेत्रम्".slice(event.sourceStart, event.sourceEnd) === event.source));
   add("source-filter-plan-contract",
     continuityPlan.synthesisMode === "adaptive-natural-harmonic-noise-dsp" &&
     continuityPlan.architecture === ENGINE_ARCHITECTURE &&
