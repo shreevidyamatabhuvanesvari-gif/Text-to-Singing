@@ -5,7 +5,22 @@
  */
 const INDEPENDENT=Object.freeze({"अ":"a","आ":"aa","इ":"i","ई":"ii","उ":"u","ऊ":"uu","ऋ":"vocalicR","ॠ":"vocalicRR","ऌ":"vocalicR","ॡ":"vocalicRR","ए":"e","ऐ":"ai","ओ":"o","औ":"au","ॐ":"o"});
 const MATRAS=Object.freeze({"ा":"aa","ि":"i","ी":"ii","ु":"u","ू":"uu","ृ":"vocalicR","ॄ":"vocalicRR","ॢ":"vocalicR","ॣ":"vocalicRR","े":"e","ै":"ai","ो":"o","ौ":"au"});
-const VEDIC=Object.freeze(Object.fromEntries(Array.from({length:43},(_,i)=>[String.fromCodePoint(0x1cd0+i),"vedic-mark"])));
+const VEDIC=Object.freeze(Object.fromEntries(Array.from({length:43},(_,i)=>[String.fromCodePoint(0x1cd0+i),VEDIC_KIND[String.fromCodePoint(0x1cd0+i)]||"vedic-mark"])));
+const VEDIC_KIND=Object.freeze({
+  "॑":"udatta-accent","॒":"anudatta-accent","᳚":"svarita-accent",
+  "᳐":"vedic-recitation-mark","᳑":"vedic-recitation-mark","᳒":"vedic-recitation-mark","᳓":"vedic-recitation-mark",
+  "᳔":"vedic-recitation-mark","᳕":"vedic-recitation-mark","᳖":"vedic-recitation-mark","᳗":"vedic-recitation-mark",
+  "᳘":"vedic-recitation-mark","᳙":"vedic-recitation-mark","᳚":"svarita-accent","᳛":"vedic-recitation-mark",
+  "᳜":"vedic-recitation-mark","᳝":"vedic-recitation-mark","᳞":"vedic-recitation-mark","᳟":"vedic-recitation-mark",
+  "᳠":"vedic-recitation-mark","᳡":"vedic-recitation-mark","᳢":"vedic-recitation-mark","᳣":"vedic-recitation-mark",
+  "᳤":"vedic-recitation-mark","᳥":"vedic-recitation-mark","᳦":"vedic-recitation-mark","᳧":"vedic-recitation-mark",
+  "᳨":"vedic-recitation-mark","ᳩ":"vedic-recitation-mark","ᳪ":"vedic-recitation-mark","ᳫ":"vedic-recitation-mark",
+  "ᳬ":"vedic-recitation-mark","᳭":"vedic-recitation-mark","ᳮ":"vedic-recitation-mark","ᳯ":"vedic-recitation-mark",
+  "ᳰ":"vedic-recitation-mark","ᳱ":"vedic-recitation-mark","ᳲ":"vedic-recitation-mark","ᳳ":"vedic-recitation-mark",
+  "᳴":"vedic-recitation-mark","ᳵ":"vedic-recitation-mark","ᳶ":"vedic-recitation-mark","᳷":"vedic-recitation-mark",
+  "᳸":"vedic-recitation-mark","᳹":"vedic-recitation-mark","ᳺ":"vedic-recitation-mark","᳻":"vedic-recitation-mark",
+  "᳼":"vedic-recitation-mark","᳽":"vedic-recitation-mark","᳾":"vedic-recitation-mark","᳿":"vedic-recitation-mark"
+});
 const CONSONANT=/^[क-हक़-य़ॹ-ॿ]$/u, MARK=/^[ंःँऽ]$/u, VIRAMA="्", NUKTA="़";
 const isConsonant=c=>CONSONANT.test(c),isVowel=c=>Object.hasOwn(INDEPENDENT,c),isMatra=c=>Object.hasOwn(MATRAS,c),isVedic=c=>Object.hasOwn(VEDIC,c);
 const isPause=c=>"।॥".includes(c)||/[,;:!?—–-]/u.test(c);
@@ -21,7 +36,7 @@ export function analyzeSanskritText(input,options={}){
    let j=i+1,nasal=false,visarga=false,vedicMarks=[];
    while(j<chars.length&&(MARK.test(chars[j])||isVedic(chars[j])||chars[j]==="॑"||chars[j]==="॒")){const m=chars[j++];if(m==="ं"||m==="ँ")nasal=true;if(m==="ः")visarga=true;if(isVedic(m)||m==="॑"||m==="॒")vedicMarks.push(m);}
    const value=chars.slice(i,j).join("");push({type:"akshara",onset:"",vowel:INDEPENDENT[c],vowelLength:/^(आ|ई|ऊ|ॠ|ॡ|ए|ऐ|ओ|औ)$/.test(c)?"long":"short",nasal,visarga,vedicMarks,source:value},start,start+value.length);
-   if(vedicMarks.length)diagnostics.push(diagnostic("VEDIC_PROFILE_REQUIRED","वैदिक चिह्न संरक्षित है; शाखा-विशिष्ट गायन अभी उपलब्ध नहीं।",start,start+value.length));
+   if(vedicMarks.length)diagnostics.push(diagnostic(vedicMarks.some(m=>VEDIC_KIND[m]==="udatta-accent"||VEDIC_KIND[m]==="anudatta-accent"||VEDIC_KIND[m]==="svarita-accent")?"VEDIC_ACCENT_PROFILE_REQUIRED":"VEDIC_RECITATION_PROFILE_REQUIRED","वैदिक चिह्न संरक्षित है; शाखा-विशिष्ट गायन अभी उपलब्ध नहीं।",start,start+value.length));
    offset+=value.length;i=j;continue;
   }
   if(isConsonant(c)){
@@ -34,7 +49,7 @@ export function analyzeSanskritText(input,options={}){
    let nasal=false,visarga=false,vedicMarks=[];
    while(j<chars.length&&(MARK.test(chars[j])||isVedic(chars[j])||chars[j]==="॑"||chars[j]==="॒")){const m=chars[j++];if(m==="ं"||m==="ँ")nasal=true;if(m==="ः")visarga=true;if(isVedic(m)||m==="॑"||m==="॒")vedicMarks.push(m);}
    const value=chars.slice(i,j).join("");push({type:"akshara",onset:cluster.join(""),vowel,consonantOnly,nasal,visarga,vowelLength,vedicMarks,source:value},start,start+value.length);
-   if(vedicMarks.length)diagnostics.push(diagnostic("VEDIC_PROFILE_REQUIRED","वैदिक चिह्न संरक्षित है; शाखा-विशिष्ट गायन अभी उपलब्ध नहीं।",start,start+value.length));
+   if(vedicMarks.length)diagnostics.push(diagnostic(vedicMarks.some(m=>VEDIC_KIND[m]==="udatta-accent"||VEDIC_KIND[m]==="anudatta-accent"||VEDIC_KIND[m]==="svarita-accent")?"VEDIC_ACCENT_PROFILE_REQUIRED":"VEDIC_RECITATION_PROFILE_REQUIRED","वैदिक चिह्न संरक्षित है; शाखा-विशिष्ट गायन अभी उपलब्ध नहीं।",start,start+value.length));
    offset+=value.length;i=j;continue;
   }
   const value=c,dev=/[\u0900-\u097F\u1CD0-\u1CFF]/u.test(c);
