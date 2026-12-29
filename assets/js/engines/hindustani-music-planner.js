@@ -34,7 +34,8 @@ export function planHindustaniMusic(events,{raga="yaman",tala="teentaal",tempo=1
   const talaPosition=((matraCursor%tp.matras)+tp.matras)%tp.matras;
   const beat=Math.floor(talaPosition);
   const vibhagIndex=tp.vibhag.findIndex((_,i)=>{const start=tp.vibhag.slice(0,i).reduce((a,b)=>a+b,0);return beat>=start&&beat<start+tp.vibhag[i];});
-  const result=Object.freeze({...event,pitchOffset,matras,tala:{name:tp.name,matra:beat+1,cycle:Math.floor(matraCursor/tp.matras)+1,vibhag:vibhagIndex+1,sam:beat===0,khali:tp.khali.includes(beat),bol:tp.theka[beat]}});
+  const ornament = (raga === "yaman" && phraseIndex > 0 && phraseIndex % 3 === 0) ? "light-meend" : "none";
+  const result=Object.freeze({...event,pitchOffset,matras,ornament,tala:{name:tp.name,matra:beat+1,cycle:Math.floor(matraCursor/tp.matras)+1,vibhag:vibhagIndex+1,sam:beat===0,khali:tp.khali.includes(beat),bol:tp.theka[beat]}});
   matraCursor+=matras;phraseIndex++;prior=pitchOffset;return result;
  });
  return Object.freeze({supported:true,raga:rp.name,ragaId:raga,tala:tp.name,talaId:tala,matras:tp.matras,vibhag:Object.freeze([...tp.vibhag]),totalMatras:matraCursor,events:Object.freeze(planned),limitations:Object.freeze(["limited-rule-profile-not-complete-raga-grammar","no-ornament-meend-gamak-andolan-yet","tala-theka-is-structural-not-percussion-audio","meter-and-prosody-not-yet-inferred-from-poetry"])});
