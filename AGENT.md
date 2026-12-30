@@ -1,42 +1,45 @@
 # AGENT.md — Swar-Sadhika / Text-to-Singing
-## Binding Engineering Rules for the Small++ Architecture
+## Binding Engineering Rules — Small++ C++ TTS + One-Click MP3
 
-**Owner authorization:** `✍️ Anjali Awasthi`  
+**Owner authorization:** \`✍️ Anjali Awasthi\`  
 **Architecture:** Small++  
-**Quality target:** `PURE-PRODUCTION-LEVEL-5`  
-**Status:** Binding project instructions. The target structure is approved; implementation and Level-5 certification remain incomplete until evidence is produced.
+**Quality target:** \`PURE-PRODUCTION-LEVEL-5\`  
+**Application target:** GitHub Pages + Android Chrome  
+**Execution:** local browser / WebAssembly; no mandatory backend  
+**Implementation status:** architecture approved; C++ TTS, voice assets, MP3 encoder and streaming integration are not yet implemented or certified.
 
-This file governs AI coding agents, human contributors and automated code-generation workflows working in this repository. Follow it before editing, generating, deleting, testing or committing files.
+This file governs AI agents, maintainers and automated code-generation workflows. Read and obey it before changing the repository.
 
 ---
 
-## 0. Authority, scope and truthfulness
+## 0. Authority and truthful reporting
 
-1. The user's latest explicit, signed project instruction takes precedence over this file. If a signed instruction conflicts with this file, stop and identify the exact conflict; do not silently choose.
-2. This file governs the approved Small++ architecture. Do not revive superseded project plans, old file sequences, abandoned engines or earlier locks unless the owner explicitly reauthorizes them.
-3. Never claim that a file, feature, engine, test, build, integration or audio behavior exists unless the current GitHub tree or reproducible test evidence proves it.
-4. A planned file is not an existing file. A passing static check is not proof of working audio. A successful GitHub Pages deployment is not proof of singing.
-5. Do not create `AGENT.md` copies, alternative instruction files, extra architecture files or generated placeholder modules unless the owner explicitly requests them.
-6. Do not add cloud AI, paid inference, remote TTS, remote voice services, mandatory backend services, runtime CDN dependencies or network voice fallbacks.
-7. The baseline target is a web app hosted on GitHub Pages and used in Android Chrome. APK, Android NDK, Kotlin/JNI and Oboe are out of scope unless separately authorized.
+1. The user's latest explicit signed instruction takes precedence. If it conflicts with this document, stop and identify the exact conflict; never silently choose.
+2. This document and \`ARCHITECTURE.md\` are the binding Small++ architecture contract. Do not revive superseded file plans or unrelated old architecture.
+3. Never claim that a file, model, voice bank, engine, test, build, MP3 export or Android behavior exists unless the current repository and reproducible evidence prove it.
+4. A planned file is not an existing file. A green CI run is not proof of good pronunciation or natural singing. A generated MP3 header is not proof of an intelligible voice.
+5. Do not add duplicate agent instructions, managers, registries, factories, framework layers, placeholder modules or unused helper files.
+6. No cloud AI, paid inference, remote TTS, remote voice, mandatory server, runtime CDN or network voice fallback.
+7. The approved baseline is a GitHub Pages web application used in Android Chrome. APK, Kotlin/JNI, Android NDK and Oboe are out of scope unless separately authorized.
 
-## 1. Approved Small++ architecture
+## 1. Locked Small++ technology choices
 
-### 1.1 Technology choices
+- **C++23:** Sanskrit/Hindi phonology, text-to-singing orchestration, local vocal synthesis, PCM production and MP3 encoding integration.
+- **TypeScript:** application controller, one-click session lifecycle, worker protocol and typed WASM boundary.
+- **HTML5 + CSS:** input, controls, progress, player and download presentation.
+- **Emscripten/WebAssembly:** compile the local C++ engine and MP3 encoder into the browser runtime.
+- **Web Audio API + AudioWorklet:** immediate streaming playback of PCM chunks.
+- **C ABI:** only supported TypeScript/JavaScript ↔ C++ boundary; pointers always have explicit lengths and ownership rules.
+- **CMake:** native test and WebAssembly builds.
+- **MP3 codec:** a pinned, locally built MP3 Layer III encoder. LAME is the selected implementation candidate; its exact release, archive checksum, source and license obligations must be verified and recorded before integration.
 
-- **C++23:** local phonology, TTS/singing synthesis and PCM production.
-- **TypeScript:** app controller, session orchestration and typed browser boundary.
-- **HTML5 + CSS:** semantic interface and presentation only.
-- **Emscripten/WebAssembly:** compile the C++23 core for Android Chrome and other supported browsers.
-- **Web Audio API + AudioWorklet:** browser audio graph and real-time PCM consumption.
-- **C ABI:** the only supported TypeScript/JavaScript ↔ C++ boundary.
-- **CMake:** native test build and Emscripten build configuration.
+All TTS, phonology, prosody, synthesis and PCM orchestration remain in the C++ engine. The MP3 codec is an encoding dependency, not a second TTS engine.
 
-Do not introduce a second native engine language or framework without a concrete, measured requirement and owner approval.
+## 2. Approved minimum tree
 
-### 1.2 Approved minimum tree
+The following is the approved minimum structure. Generated outputs and voice/codec assets must be real validated build inputs or outputs, never empty placeholders.
 
-```text
+\`\`\`text
 Text-to-Singing/
 ├── index.html
 ├── AGENT.md
@@ -47,286 +50,254 @@ Text-to-Singing/
 ├── CMakeLists.txt
 ├── assets/
 │   ├── css/app.css
-│   ├── js/app.js                  # generated from src/app.ts
+│   ├── js/app.js                       # generated from src/app.ts
+│   ├── voice/                          # authorized, local voice-bank assets
 │   └── wasm/
-│       ├── swar_engine.mjs        # generated by Emscripten
-│       └── swar_engine.wasm       # generated by Emscripten
+│       ├── swar_engine.mjs             # generated by Emscripten
+│       └── swar_engine.wasm            # C++ TTS + MP3 codec
 ├── src/
 │   ├── app.ts
-│   ├── engine/wasm-adapter.ts
+│   ├── engine/
+│   │   ├── wasm-adapter.ts
+│   │   └── tts-worker.ts
 │   └── audio/
 │       ├── pcm-output.ts
 │       └── pcm-worklet.ts
 ├── native/
-│   ├── include/swar/engine_api.h
+│   ├── include/swar/
+│   │   ├── engine_api.h                # public versioned C ABI
+│   │   └── engine_internal.hpp         # private C++ pipeline contracts
 │   ├── src/
-│   │   ├── engine.cpp
-│   │   ├── phonology.cpp
-│   │   ├── singing.cpp
-│   │   └── pcm.cpp
-│   └── tests/engine_contract.cpp
+│   │   ├── engine.cpp                  # C ABI, session lifecycle and validation
+│   │   ├── tts.cpp                     # one-session TTS/stream orchestration
+│   │   ├── phonology.cpp               # Sanskrit/Hindi mixed-text analysis
+│   │   ├── singing.cpp                 # prosody and local vocal synthesis
+│   │   ├── pcm.cpp                     # PCM format, chunk and sample validation
+│   │   └── mp3_encoder.cpp              # MP3 encoder adapter and finalization
+│   ├── third_party/lame/               # pinned upstream source + unmodified notices
+│   └── tests/
+│       ├── engine_contract.cpp
+│       └── tts_mp3_contract.cpp
 ├── tests/app-contract.test.mjs
 └── .github/workflows/quality.yml
-```
+\`\`\`
 
-This is a deliberately compact architecture. Do not add managers, registries, factories, service layers, helper collections, compatibility wrappers, alternate engines or placeholder files merely to make the project look larger or more sophisticated.
+### 2.1 Why each added file exists
 
-An additional file is permitted only if its change description identifies all four:
-1. the concrete requirement it satisfies;
-2. the real caller/import/dependency path;
-3. the public contract it owns;
-4. the automated test that proves its contribution.
+| File/path | Concrete requirement | Real caller/dependency |
+|---|---|---|
+| \`src/engine/tts-worker.ts\` | keep synthesis/encoding off the UI thread; stream PCM and progress | \`src/app.ts\` creates the worker; worker imports the WASM adapter |
+| \`native/include/swar/engine_internal.hpp\` | typed C++ contracts shared by the internal translation units | included only by the C++ engine sources |
+| \`native/src/tts.cpp\` | own the text → phonology → singing → PCM → MP3 session pipeline | called by the C ABI session functions in \`engine.cpp\` |
+| \`native/src/mp3_encoder.cpp\` | incrementally encode the exact generated PCM chunks and finalize a valid MP3 stream | called by \`tts.cpp\`; links the pinned local encoder |
+| \`native/third_party/lame/\` | reproducible local MP3 Layer III encoder source and license notices | statically built by CMake and linked into the WASM engine |
+| \`native/tests/tts_mp3_contract.cpp\` | prove bilingual source → streamed PCM → valid complete MP3 and error handling | built and run by CMake/CTest |
+| \`assets/voice/\` | local authorized vocal source/voice bank needed for the selected singing voice | loaded and validated by the C++ TTS engine |
 
-If any of these four are missing, do not add the file.
+No added source file may be accepted without a concrete requirement, caller/dependency path, public/internal contract and automated test. Do not add a file just to satisfy the diagram.
 
-### 1.3 Responsibility boundaries
+## 3. Responsibilities and dependency boundaries
 
-| File | Exclusive responsibility |
+| Component | Sole responsibility |
 |---|---|
-| `index.html` | semantic app shell; load exactly one app entry module |
-| `assets/css/app.css` | presentation, responsive layout, accessibility styling |
-| `src/app.ts` | UI events, user session and app lifecycle |
-| `assets/js/app.js` | compiler-generated runtime output; never hand-edit |
-| `src/engine/wasm-adapter.ts` | load/version-check WASM; marshal typed data across C ABI |
-| `src/audio/pcm-output.ts` | AudioContext lifecycle, PCM queue, start/stop/flush |
-| `src/audio/pcm-worklet.ts` | bounded real-time PCM consumption only |
-| `native/include/swar/engine_api.h` | versioned C ABI and explicit data contracts |
-| `native/src/engine.cpp` | engine lifecycle and pipeline coordination |
-| `native/src/phonology.cpp` | Sanskrit/Hindi phonological analysis; derived representation only |
-| `native/src/singing.cpp` | prosody, vocal source/filter and singing synthesis |
-| `native/src/pcm.cpp` | PCM rendering, format and sample validation |
-| `native/tests/engine_contract.cpp` | native API, boundary and deterministic engine tests |
-| `tests/app-contract.test.mjs` | browser/app integration and regression tests |
-| `.github/workflows/quality.yml` | reproducible quality gates only |
+| \`index.html\` | semantic shell; exactly one app module entry |
+| \`src/app.ts\` | mixed-language text box, one-click control, progress, session state, audio/download UI |
+| \`src/engine/tts-worker.ts\` | run WASM session off the UI thread; send bounded PCM chunks and progress; return final MP3 bytes |
+| \`src/engine/wasm-adapter.ts\` | load and self-test WASM; validate ABI version; marshal explicit-length UTF-8/PCM/MP3 data |
+| \`src/audio/pcm-output.ts\` | resume audio from the click gesture, route PCM chunks, manage bounded queue and stop/cleanup |
+| \`src/audio/pcm-worklet.ts\` | consume PCM in the render thread only |
+| \`native/include/swar/engine_api.h\` | stable C ABI, session calls, buffer ownership, format and error codes |
+| \`native/include/swar/engine_internal.hpp\` | private C++ pipeline/session contracts; never exposed to TypeScript |
+| \`native/src/engine.cpp\` | validate C ABI calls, manage engine/session lifecycle and cancellation |
+| \`native/src/tts.cpp\` | orchestrate bilingual text analysis, vocal synthesis, PCM chunks and MP3 finalization |
+| \`native/src/phonology.cpp\` | analyze Sanskrit/Hindi segments and map derived phones/timing to original source spans |
+| \`native/src/singing.cpp\` | melodic prosody and the actual locally sourced vocal signal |
+| \`native/src/pcm.cpp\` | safe PCM chunk production, format conversion and validation |
+| \`native/src/mp3_encoder.cpp\` | incremental MP3 encoding, flush, headers/tags if used, and memory cleanup |
+| \`native/third_party/lame/\` | pinned third-party encoder source, copyright/license and notices |
+| C++ tests | ABI/session, text integrity, PCM and MP3 correctness |
+| app tests | one-click interaction, progress, cancellation, playback and download contracts |
 
-No source file may be disconnected. Every module must be imported, linked or invoked by the real application/build/test path it is intended to serve.
+Every module must be linked/imported by the application or build/test path. No orphaned engine or utility file is considered complete.
 
----
+## 4. Required one-click behavior
 
-## 2. Dependency and runtime graphs
+The text box accepts **Sanskrit and Hindi together**, including mixed Devanagari passages in a single input. The default processing profile is \`mixed-sanskrit-hindi\`; the user must not have to split the text into separate jobs or manually copy it through a converter.
 
-### 2.1 Browser application graph
+The primary control is one action, for example **“गायन शुरू करें + MP3 बनाएँ”**. That single action must:
 
-```mermaid
-flowchart TD
-    HTML["index.html<br/>single module entry"] --> APP["src/app.ts<br/>TypeScript controller"]
-    APP --> ADAPTER["src/engine/wasm-adapter.ts"]
-    APP --> AUDIO["src/audio/pcm-output.ts"]
-    AUDIO --> WORKLET["src/audio/pcm-worklet.ts"]
-    ADAPTER --> LOADER["Emscripten ES module"]
-    LOADER --> WASM["swar_engine.wasm<br/>C++23 core"]
-    WASM --> PCM["validated PCM frames"]
-    PCM --> AUDIO
-    WORKLET --> OUT["Web Audio output"]
-```
+1. synchronously resume/unlock the AudioContext from the user's click gesture;
+2. submit the exact original text to the already initialized local worker/WASM engine;
+3. start C++ synthesis and deliver the first valid PCM chunks to AudioWorklet as soon as they are produced;
+4. feed the same PCM chunks into the C++ MP3 encoder during that same session;
+5. report progress and current source line without freezing the UI;
+6. finalize the MP3 when the full text has been rendered;
+7. expose the completed MP3 in an audio player and as a download link;
+8. stop/cancel cleanly and release all session resources when requested.
 
-The diagram describes the intended integration path, not proof that all nodes currently exist. Do not report the path as implemented until imports, build outputs and an end-to-end test prove it.
+The user must not need a separate “synthesize”, “convert to MP3” and “prepare download” sequence. Those are internal stages of the single action.
 
-### 2.2 Native engine graph
+**Browser download distinction:** the app must create the completed MP3 and expose its download link automatically when encoding finishes. A browser may still require the user to tap the download link to save the file; do not claim that every Android Chrome version will permit an asynchronous automatic file-save without another user gesture.
 
-```mermaid
-flowchart TD
-    ABI["engine_api.h<br/>versioned C ABI"] --> CORE["engine.cpp<br/>lifecycle + orchestration"]
-    CORE --> PH["phonology.cpp<br/>Sanskrit/Hindi analysis"]
-    CORE --> SG["singing.cpp<br/>prosody + vocal synthesis"]
-    CORE --> PCM["pcm.cpp<br/>PCM rendering + validation"]
-    PH --> SG
-    SG --> PCM
-    PCM --> API["PCM buffer + format + result code"]
-```
+### 4.1 First sound and performance definition
 
-C++ classes, STL containers, exceptions, references and compiler-specific object layouts must not cross the C ABI. Export only stable C-compatible functions and fixed-width scalar types, pointers with explicit lengths, documented structures and explicit result codes.
+“Instant” is an acceptance target, not an unsupported promise:
 
-### 2.3 Text-to-audio data flow
+- Preload the local WASM module and validate the voice-bank/encoder before enabling the primary button.
+- Target first non-silent PCM within **500 ms of the click** on the declared minimum supported Android test device, with the preloaded engine.
+- Target real-time factor **RTF ≤ 1.0** for the agreed Sanskrit/Hindi reference corpus: total render/encode time must not exceed the corresponding audio duration, excluding explicitly reported initial setup.
+- Maintain bounded queues and back-pressure; never generate an unbounded amount of PCM ahead of playback.
+- Measure warm and cold startup separately, and publish the device, browser, corpus, audio duration, render duration and MP3 encode duration.
+- If a device/text exceeds the target, show honest progress and continue safely; never label it “instant” or “Level-5 certified” based only on a short demo.
 
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant UI as TypeScript App
-    participant WA as WASM Adapter
-    participant CPP as C++23 Engine
-    participant PCM as PCM Output
-    participant AW as AudioWorklet
-    U->>UI: Enter original text + tap Start
-    UI->>WA: Pass exact source string
-    WA->>CPP: UTF-8 bytes + explicit byte length
-    CPP->>CPP: Analyze into separate phoneme/timing data
-    CPP-->>WA: PCM pointer/data + format + status
-    WA->>PCM: Validate and enqueue bounded frames
-    PCM->>AW: Transfer PCM frames
-    AW-->>U: Audio output
-    CPP-->>UI: Source-mapped current-line events
-```
+The 500 ms and RTF targets are requirements to measure and meet, not assertions that the current code already meets them.
 
-The original text and derived phonological representation are distinct objects. Never rewrite the original text to make synthesis easier.
+## 5. C++ streaming and MP3 contract
 
----
+### 5.1 C ABI shape
 
-## 3. Immutable Sanskrit/Hindi source contract
+The public C API must expose a versioned, length-aware session interface equivalent in capability to:
 
-These rules are absolute:
+- create/destroy engine;
+- begin a TTS session with UTF-8 pointer + byte length and explicit mixed-language profile/options;
+- pull the next bounded PCM chunk, including frame count, sample format and source-line/span metadata;
+- internally submit that exact chunk to the session's MP3 encoder;
+- finish/finalize the session and return MP3 byte pointer + byte length;
+- cancel a session;
+- release every returned buffer with the matching engine allocator.
 
-1. The exact user-entered string is the authoritative source.
-2. No Unicode normalization, transliteration rewrite, spelling correction, automatic spacing, inserted separator, removed character, matra replacement, conjunct simplification, punctuation substitution or hidden preprocessing may modify the source string.
-3. Never use a transformed string as the displayed or authoritative original text.
-4. Phoneme, syllable, timing and prosody data must be separate derived structures with source-span mapping to the original input.
-5. The C ABI receives UTF-8 data with an explicit byte length. Do not rely on NUL termination as the only length signal.
-6. Invalid UTF-8, embedded NUL, zero-length input, oversized input and malformed API calls must have documented deterministic error results. Silent truncation is prohibited.
-7. Integrity tests must compare source bytes before and after the TypeScript → WASM → C++ boundary. Tests must include Devanagari matras, virama, conjuncts, Vedic marks where supported, punctuation, whitespace and mixed Sanskrit/Hindi input.
-8. Never insert spaces into the displayed text to guide pronunciation. Internal token/phoneme boundaries may exist only in the derived representation.
+The final function names are set during implementation, but these behaviors, versioning, buffer ownership and failure semantics are mandatory. Never pass C++ classes, STL containers, exceptions, references, or compiler-owned object layouts across the C ABI.
 
----
+### 5.2 Shared PCM stream
 
-## 4. Voice and synthesis contract
+There is exactly one synthesis result per session:
 
-1. The target is sweet, melodic female singing, not merely female-pitched speech.
-2. Pitch-shifting ordinary speech, an oscillator tone, a buzzer, a harmonic test signal or a “female” metadata flag does not satisfy the singing requirement.
-3. A natural/melodic female-voice claim requires a suitable local voice source, recorded unit bank or local acoustic model with sufficient phonetic coverage. Do not claim model training, voice cloning or identity reproduction unless the implementation and rights/consent evidence establish it.
-4. Rule-based DSP may be used, but if the audible result is synthetic it must be described honestly as synthetic.
-5. The owner has previously supplied singing-only voice recordings with stated permission. Do not assume those samples provide complete Sanskrit/Hindi phonetic coverage or that a usable voice model has been trained from them.
-6. Do not use browser SpeechSynthesis as a silent fallback or claim that SpeechSynthesis audio is PCM-accessible. A real audio bridge must be demonstrated if a speech-to-singing input path is ever proposed.
-7. The engine must not claim readiness until a real self-test has passed and its reported capabilities match the tested implementation.
+\`\`\`text
+C++ TTS → PCM chunk ──┬──> AudioWorklet → speaker
+                      └──> MP3 encoder → final .mp3 bytes
+\`\`\`
 
-### PCM requirements
+The MP3 must be encoded from the very same PCM samples that are sent to playback. Do not synthesize one version for live playback and a different version for MP3 export. Any format conversion must be explicit, documented and tested.
 
-- Document sample type, sample rate, channel count, frame count and interleaving.
-- Validate every frame count and byte length before accessing memory.
-- Reject NaN, positive/negative infinity and samples outside the declared range; apply a documented limiter where appropriate.
-- Bound all queues and allocations. No unbounded PCM buffering.
-- Define underrun, overrun, cancellation, engine error, AudioContext interruption and page lifecycle behavior.
-- Release memory, callbacks, event listeners, worklet nodes and object URLs deterministically.
-- Never perform network fetches, text parsing, dynamic imports or heavy allocation inside the AudioWorklet render callback.
-- Start/resume AudioContext from a valid user gesture, and handle Android Chrome autoplay restrictions honestly.
+PCM contract must declare sample type, sample rate, channel count, interleaving and frames per chunk. Validate byte counts, finite samples, permitted range, queue limits and memory ownership. MP3 finalization must flush delayed encoder frames and produce a complete file, not a truncated stream.
 
----
+### 5.3 MP3 dependency and license gate
 
-## 5. PURE-PRODUCTION-LEVEL-5 quality standard
+- Use an upstream MP3 Layer III encoder built locally and statically linked into the WASM engine; no network encoder or browser-hosted remote service.
+- LAME is the selected candidate. Before implementation, pin an exact source release and SHA-256, inspect its source/API, prove the Emscripten build, and preserve the complete upstream copyright and license notices.
+- LAME is published under the LGPL; comply with the selected release's exact license, source/relinking and notice requirements. Any modified upstream source must be clearly identified and its corresponding source preserved.
+- Do not copy an encoder binary of unknown provenance. Do not rely on an unpinned package that silently changes.
+- MP3 encoding is not speech synthesis: a valid MP3 can still contain silence, noise or poor voice. Audio-quality evaluation remains a separate gate.
 
-Every hand-maintained source/config file must carry the label:
+Official project references: [LAME — MP3 encoder and license](https://lame.sourceforge.io/) · [Emscripten — building and linking external libraries](https://emscripten.org/docs/compiling/Building-Projects.html).
 
-`PURE-PRODUCTION-LEVEL-5`
+## 6. Immutable Sanskrit/Hindi input rules
 
-For formats that do not support comments (for example JSON), record the label in `ARCHITECTURE.md` and enforce its presence/metadata through the quality audit. Generated files inherit quality from their source and reproducible build; do not manually edit generated outputs.
+1. The exact text-box string is the authoritative source.
+2. Never normalize, transliterate, rewrite, spell-correct, insert spaces, remove punctuation, change matras, simplify conjuncts or mutate the user's original text.
+3. Sanskrit and Hindi may appear interleaved in one paragraph. Language classification and phoneme/timing data must be derived separately and mapped to source spans.
+4. Devanagari script alone does not always disambiguate Sanskrit from Hindi. The mixed-language analyzer must use explicit, testable linguistic rules and expose an honest error/uncertainty path; it must not silently claim perfect language recognition.
+5. Original source bytes must remain identical from text box through TypeScript, worker, WASM and C++ boundary.
+6. UTF-8 pointer and byte length are always passed together. Define behavior for invalid UTF-8, embedded NUL, empty input, oversized input and cancellation. Silent truncation is prohibited.
+7. Test matras, virama, conjuncts, anusvara, visarga, chandrabindu, Vedic marks where supported, punctuation, whitespace, Sanskrit-only, Hindi-only and mixed passages.
+8. Keep source line/character spans so the currently sung line can be displayed without rewriting the input.
+9. No hard-coded exceptions for one mantra or stotra may substitute for general Sanskrit/Hindi support.
 
-A label is a target, not a certification. A file or subsystem may be called **Level-5 certified** only when all relevant checks below have passed and evidence is available.
+## 7. Local voice and singing-quality contract
 
-### 5.1 Source audit
+- The target is a sweet, melodic female singing voice. Merely changing pitch or selecting a browser voice label is insufficient.
+- \`assets/voice/\` must contain an actual, documented, locally available vocal source/voice bank or local acoustic resource with adequate phonetic coverage before the engine can report voice readiness.
+- The asset manifest/audit must identify version, checksums, sample format, phoneme coverage, origin and usage permission/consent. Do not assume previously supplied short singing samples constitute complete phonetic coverage or a trained voice model.
+- The C++ singing engine must synthesize intelligible melodic phrases from source-mapped Sanskrit/Hindi phonemes; no oscillator/buzzer or isolated test tones presented as singing.
+- A local source/filter/DSP system may sound synthetic. Describe it honestly unless Android listening tests demonstrate the stated quality.
+- No browser SpeechSynthesis, remote TTS, cloud model or network voice fallback.
+- Engine readiness requires successful self-test of the actual voice assets, C++ engine, PCM path and MP3 encoder. Missing voice assets must produce a visible not-ready error, not fabricated speech.
 
-- Syntax and strict type checks pass.
-- Imports/exports resolve; no missing, circular or unused dependency.
-- Exact path casing works on case-sensitive Linux CI.
-- One responsibility per file; no duplicate logic or hidden global mutation.
-- Public contracts and errors are documented.
-- Input sizes, memory, queue lengths and execution costs are bounded.
-- Unicode/UTF-8 handling is explicit and tested.
-- Resource cleanup and cancellation are tested.
-- No placeholder, fake implementation or misleading capability declaration.
-- Security checks cover unsafe HTML injection, untrusted file types, object URL lifecycle and dependency provenance.
+## 8. Browser, worker and resource lifecycle
 
-### 5.2 Required test gates
+- The click handler must resume AudioContext immediately, before awaiting asynchronous work.
+- The TTS/MP3 workload runs in a dedicated Web Worker. Do not block the UI thread with long synthesis or encoding loops.
+- Worker messages have explicit types, bounded payloads, session IDs and sequence/frame counters. Stale messages from cancelled sessions are ignored.
+- Transfer/copy PCM chunks with explicit ownership. AudioWorklet consumes bounded queues and performs no text parsing, network fetches, dynamic imports or large allocations in its render callback.
+- Apply back-pressure between worker synthesis and playback; define underrun/overrun behavior.
+- Stop, cancel, error, page hide, worker crash, AudioContext interruption and repeated start/restart must release engine sessions, buffers, worklet nodes, listeners and object URLs exactly once.
+- MP3 Blob URLs are revoked when replaced or when the page no longer needs them.
+- No source text, voice data or MP3 is uploaded to a server.
 
-All relevant gates must run from a clean checkout:
+## 9. PURE-PRODUCTION-LEVEL-5 standard
 
-1. `npm ci` — reproducible dependency install from the committed lockfile.
-2. `npm run typecheck` — strict TypeScript; zero diagnostics.
-3. `npm test` — app contract, regression, text-integrity and failure-path tests.
-4. CMake C++23 native configure/build.
-5. `ctest --output-on-failure` — native contract and engine tests.
-6. Emscripten configure/build using the pinned toolchain.
-7. Verify the generated ES module and WASM binary exist, load together and report matching ABI/build versions.
-8. Browser integration proves exact text → C ABI → C++ engine → PCM → AudioWorklet → completion.
-9. Negative tests prove that missing WASM, ABI mismatch, failed self-test, invalid PCM, cancellation and audio-device interruption do not falsely report success.
-10. Offline/runtime network inspection confirms no prohibited cloud, CDN, remote TTS or mandatory backend dependency.
+Every hand-maintained source/config file must carry \`PURE-PRODUCTION-LEVEL-5\` in the language-appropriate form. For JSON or formats without comments, record and test the label through the architecture/metadata contract. Generated files inherit evidence from their source and reproducible build; never edit generated output manually.
 
-### 5.3 Android Chrome acceptance
+A label is a target, not certification. Certification requires all relevant evidence:
 
-A real physical Android Chrome test is mandatory before release claims. Record device model, Android version, Chrome version, build SHA and test result. Verify:
+1. strict TypeScript and C++23 compilation with warnings treated according to the documented policy;
+2. reproducible dependency install and pinned toolchains/dependencies;
+3. native engine and ABI tests;
+4. Emscripten build of C++ TTS plus the pinned MP3 encoder;
+5. worker/WASM integration and ABI version checks;
+6. exact source-text byte-integrity tests;
+7. PCM validation and MP3 frame/metadata/duration validation, including independent MP3 decode/playback verification;
+8. tests for silence, truncation, corrupt data, buffer overflow, invalid text, cancellation and worker/audio failures;
+9. offline runtime/network inspection proving no cloud, CDN, remote TTS or backend dependency;
+10. physical Android Chrome tests for first-audio latency, continuous playback, one-click MP3 completion, download, repeated sessions and memory cleanup;
+11. actual human listening evaluation of pronunciation, intelligibility, female voice character, melodic continuity and absence of buzzer artifacts.
 
-- first user gesture and AudioContext resume;
-- real non-silent PCM playback and stable sample format;
-- repeated start/stop/restart and cancellation;
-- long text, multiple lines and source-mapped current-line display;
-- photo/video selection and 9:16 display;
-- fullscreen entry/exit and browser back/escape behavior;
-- interruptions, background/foreground return and cleanup;
-- audible voice quality, intelligibility, Sanskrit conjunct pronunciation and melodic continuity.
+A non-empty MP3, non-zero RMS, valid MP3 header, green CI or successful desktop playback alone is not evidence of good singing.
 
-A green CI badge, successful static hosting deployment, non-zero RMS or waveform screenshot is not proof of natural singing. Natural/melodic female voice must be evaluated by listening to the actual Android Chrome output.
+## 10. Required build and test gates
 
----
+From a clean checkout, configure CI to run all applicable gates:
 
-## 6. Strict development workflow
+1. \`npm ci\` — reproducible TypeScript toolchain.
+2. \`npm run typecheck\` — strict TS with zero diagnostics.
+3. \`npm test\` — UI, worker protocol, text integrity and regression contracts.
+4. Native CMake configure/build in C++23 mode.
+5. \`ctest --output-on-failure\` — engine, ABI, phonology, PCM and TTS-to-MP3 tests.
+6. Build the pinned MP3 encoder from verified local source; verify its license notice, source hash and static linkage.
+7. Emscripten build; verify generated \`swar_engine.mjs\` and \`swar_engine.wasm\` exist and report matching ABI/build versions.
+8. End-to-end browser test: mixed Sanskrit/Hindi input → original bytes unchanged → C++ streaming TTS → PCM playback → MP3 finalization → independent MP3 validation.
+9. Negative tests: missing WASM, missing voice bank, encoder failure, ABI mismatch, invalid PCM, MP3 flush failure, cancellation, worker termination and audio interruption.
+10. Offline/runtime request inspection after assets are available locally.
+11. Real physical Android Chrome listening/performance test with device model, Android version, Chrome version, build SHA and test corpus recorded.
 
-Before every change:
+## 11. Development workflow and change report
 
-1. Fetch the latest `main` SHA and current repository tree.
-2. Read the target file and every direct dependency/caller.
-3. Identify the requirement, public contract, integration path and test.
-4. Check whether the proposed file already exists. Never create a duplicate under a new name.
-5. Make the smallest coherent change within the approved architecture.
+Before each change:
+1. Fetch the latest \`main\` SHA/tree and read target files and their direct callers.
+2. Identify requirement, responsibility, dependency path, public contract and test.
+3. Check the path does not already exist; never create a duplicate.
+4. Keep changes within the approved tree and use the smallest coherent change.
 
-After every change:
+After each change:
+1. Run relevant format, syntax, type, native, WASM and app checks.
+2. Run the full affected test chain including MP3 and immutable-text tests.
+3. Inspect diff, import/link graph, license notices, source provenance and generated output.
+4. Verify that changed modules are used by the actual app.
+5. Report tests only as run when tool output proves they ran.
+6. Commit only after the agreed implementation batch and its fresh audits are complete. Never force-update main to conceal conflicts.
 
-1. Run formatting, syntax, type, native or browser checks appropriate to the change.
-2. Run all affected tests, including source integrity and regression tests.
-3. Inspect the actual diff for scope creep, accidental text mutation, stale imports, dead code and misleading status claims.
-4. Verify the changed module is imported/linked and affects actual application behavior.
-5. Update the architecture/audit record only with facts proven by the current tree or test logs.
-6. Commit only after the agreed implementation batch and its required audits are complete. Never report a commit or test as successful unless the GitHub/tool result confirms it.
+Every report must state base/result commit SHA; exact changed paths; actual caller paths; tests actually run and outcomes; limitations/unverified items; and whether Level-5 is targeted or evidence-certified.
 
-Do not skip an audit because a file is short. Do not mark a file complete because it compiles. Do not merge an unverified branch or force-update `main` to hide a conflict.
+## 12. Current repository baseline — verified before this architecture amendment
 
-### Required change report
+The inspected main tree before this amendment contained:
 
-Every engineering report must state:
-
-- base and resulting commit SHA;
-- exact files created/modified/deleted;
-- responsibility and caller path for each changed file;
-- tests actually run and their actual results;
-- untested items and known limitations;
-- whether Level-5 is merely targeted or evidence-certified.
-
-Never use ambiguous phrases such as “engine ready”, “singing works”, “female voice achieved” or “production complete” without corresponding test evidence.
-
----
-
-## 7. Explicitly prohibited shortcuts
-
-- Creating files with only comments, TODOs, fake return values or hard-coded “ready” status.
-- Oscillator or buzzer output represented as a human female voice.
-- Pitch-only transformation represented as speech-to-singing.
-- Tests that assert only non-empty buffers or non-zero RMS and then claim musical quality.
-- Hard-coded pronunciation exceptions for one stotra as a substitute for a universal Sanskrit/Hindi front-end.
-- Altering the user's source text for G2P or TTS.
-- Browser-native TTS or external network voice as an undocumented fallback.
-- Loading C++ source directly from `index.html`.
-- Multiple script tags for each engine file; the page has one app entry module.
-- Editing generated `assets/js/app.js`, `swar_engine.mjs` or `.wasm` by hand.
-- Unapproved frameworks, additional runtime dependencies, parallel engine stacks or architecture expansion.
-- Claiming Android runtime validation from desktop tests or CI alone.
-
----
-
-## 8. Current repository baseline — do not assume planned files exist
-
-At the time this instruction file was authorized, the inspected `main` tree contained:
-
-```text
+\`\`\`text
+AGENT.md
 ARCHITECTURE.md
 assets/css/app.css
 assets/js/app.js
 index.html
-```
+\`\`\`
 
-The following are still planned, not verified as implemented: package/build configuration, TypeScript source, C++23 core, C ABI, Emscripten output, WASM adapter, PCM AudioWorklet, native tests, browser integration tests and CI quality workflow.
+The following remain planned, not implemented: package/build configuration, TypeScript sources, TTS worker, C++23 engine, C ABI, mixed Sanskrit/Hindi phonology, local voice assets, MP3 encoder source, Emscripten output, PCM worker integration, native/app tests and CI workflow.
 
-The UI/controller being present does not mean the app can synthesize audio. Keep the UI's readiness message truthful until a real local engine has been integrated and tested.
+The current UI/controller is not a TTS engine and does not generate MP3. Do not claim that this architecture amendment has implemented singing.
 
----
+## 13. Final acceptance
 
-## 9. Final acceptance rule
+The one-click feature is accepted only when a user can enter mixed Sanskrit/Hindi in the original text box, tap the primary button once, hear the real locally synthesized singing begin within the measured latency target, and receive a complete valid MP3 produced from the same PCM stream—without uploading text or audio—on the supported Android Chrome test device.
 
-The project is complete only when the approved Small++ structure is implemented, every module has a real dependency/integration path, all relevant Level-5 gates pass, prohibited remote dependencies are absent, original Sanskrit/Hindi text remains byte-identical across the engine boundary, and the real Android Chrome output passes technical and listening evaluation.
+The MP3 download link must be ready automatically after finalization; any extra browser-required tap to save the file must be disclosed. The voice-quality, pronunciation, performance, license, offline and Level-5 gates must all pass before certification.
 
-**The user's signed instructions remain the final authority. No architecture expansion or quality downgrade may be made silently.**
+**The user's signed instructions remain the final authority. No architecture expansion, quality downgrade or capability claim may be made silently.**
