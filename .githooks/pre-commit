@@ -1,0 +1,4 @@
+#!/bin/sh
+# PURE-PRODUCTION-LEVEL-5
+set -eu
+exec node scripts/commit-guard.mjs pre-commit
