@@ -1,3 +1,7 @@
+/* QUALITY LABEL: PURE-PRODUCTION-LEVEL-5
+ * Certification status: pending automated and Android runtime evidence.
+ * Responsibility: presentation only; no application state or audio synthesis.
+ */
 :root {
       color-scheme: dark;
       --page: #171326;

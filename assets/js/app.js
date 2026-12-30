@@ -1,3 +1,7 @@
+/* QUALITY LABEL: PURE-PRODUCTION-LEVEL-5
+ * Certification status: pending TypeScript source migration and test evidence.
+ * This is the current browser runtime controller; it is not the audio engine.
+ */
 /* Swar-Sadhika / Text-to-Singing browser controller.
  * This module owns the page UI only. It does not synthesize audio.
  * The future local C++23/WebAssembly engine must register the documented
