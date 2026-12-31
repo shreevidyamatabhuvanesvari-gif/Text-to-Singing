@@ -34,6 +34,9 @@ jobs:
       - name: Run Full HD photo export regression tests
         run: node --test tests/photo-export.test.mjs
 
+      - name: Run camera-original matching regression tests
+        run: node --test tests/photo-original-matcher.test.mjs
+
       - name: Validate every commit against both policy documents
         shell: bash
         env:
