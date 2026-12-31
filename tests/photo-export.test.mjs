@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { getFullHdLayout, injectCaptureExif } from "../assets/js/photo-export.js";
+import { readPhotoMetadata } from "../assets/js/photo-metadata.js";
+
+function minimalJpeg() {
+  return new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+}
+
+test("portrait input maps to Full HD portrait without cropping", () => {
+  const layout = getFullHdLayout(1836, 4080);
+  assert.equal(layout.width, 1080);
+  assert.equal(layout.height, 1920);
+  assert.equal(layout.drawWidth, 864);
+  assert.equal(layout.drawHeight, 1920);
+  assert.equal(layout.left, 108);
+  assert.equal(layout.top, 0);
+});
+
+test("landscape input maps to Full HD landscape without cropping", () => {
+  const layout = getFullHdLayout(4000, 3000);
+  assert.equal(layout.width, 1920);
+  assert.equal(layout.height, 1080);
+  assert.equal(layout.drawWidth, 1440);
+  assert.equal(layout.drawHeight, 1080);
+  assert.equal(layout.left, 240);
+  assert.equal(layout.top, 0);
+});
+
+test("invalid source dimensions are rejected", () => {
+  assert.throws(() => getFullHdLayout(0, 100), TypeError);
+  assert.throws(() => getFullHdLayout(100, Number.NaN), TypeError);
+});
+
+test("export EXIF carries only supplied camera identity and capture facts", async () => {
+  const exportedAt = new Date("2026-12-31T12:30:00");
+  const source = {
+    cameraMake: "Apple",
+    cameraModel: "iPhone 15",
+    takenOn: "2026:12:31 11:25:00",
+    cameraSettings: {
+      aperture: "f/1.8",
+      shutterSpeed: "1/100 s",
+      focalLength: "3.96 mm",
+      iso: 100
+    }
+  };
+  const output = injectCaptureExif(minimalJpeg(), source, exportedAt, 1080, 1920);
+  const file = new File([output], "photo-FullHD.jpg", {
+    type: "image/jpeg",
+    lastModified: exportedAt.getTime()
+  });
+  const metadata = await readPhotoMetadata(file);
+  assert.equal(metadata.cameraMake, "Apple");
+  assert.equal(metadata.cameraModel, "iPhone 15");
+  assert.equal(metadata.takenOn, "2026:12:31 11:25:00");
+  assert.equal(metadata.cameraSettings.aperture, "f/1.8");
+  assert.equal(metadata.cameraSettings.shutterSpeed, "1/100 s");
+  assert.equal(metadata.cameraSettings.focalLength, "3.96 mm");
+  assert.equal(metadata.cameraSettings.iso, 100);
+  assert.deepEqual(metadata.dimensions, { width: 1080, height: 1920 });
+});
+
+test("missing source camera data is not invented", async () => {
+  const output = injectCaptureExif(minimalJpeg(), {}, new Date("2026-12-31T12:30:00"), 1080, 1920);
+  const file = new File([output], "unknown-FullHD.jpg", { type: "image/jpeg" });
+  const metadata = await readPhotoMetadata(file);
+  assert.equal(metadata.cameraMake, null);
+  assert.equal(metadata.cameraModel, null);
+  assert.equal(metadata.takenOn, null);
+  assert.equal(metadata.cameraSettings.iso, null);
+  assert.deepEqual(metadata.dimensions, { width: 1080, height: 1920 });
+});
+
+test("EXIF injection rejects non-JPEG and invalid dimensions", () => {
+  assert.throws(() => injectCaptureExif(new Uint8Array([1, 2, 3]), {}, new Date(), 1080, 1920), TypeError);
+  assert.throws(() => injectCaptureExif(minimalJpeg(), {}, new Date(), 0, 1920), TypeError);
+});
