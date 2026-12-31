@@ -367,6 +367,17 @@ export async function createFullHdPhoto(file, sourceMetadata, options = {}) {
   let canvas;
   try {
     const layout = getFullHdLayout(bitmap.width, bitmap.height);
+    const meetsFullHd = bitmap.width >= 1080 && bitmap.height >= 1920 ||
+      bitmap.width >= 1920 && bitmap.height >= 1080;
+    if (file.type === "image/jpeg" && meetsFullHd &&
+        layout.width === bitmap.width && layout.height === bitmap.height) {
+      const originalName = String(file.name || "camera-photo.jpg");
+      const stem = originalName.replace(/\\.[^.]+$/, "") || "camera-photo";
+      return new runtime.File([file], stem + "-FullHD.jpg", {
+        type: "image/jpeg",
+        lastModified: Number.isFinite(file.lastModified) ? file.lastModified : Date.now(),
+      });
+    }
     canvas = runtime.document.createElement("canvas");
     canvas.width = layout.width;
     canvas.height = layout.height;
