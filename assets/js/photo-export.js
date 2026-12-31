@@ -84,6 +84,8 @@ function exifEntries(sourceMetadata, exportedAt, width, height) {
   const model = asciiBytes(sourceMetadata && sourceMetadata.cameraModel);
   const sourceCaptureDate = asciiBytes(sourceMetadata && sourceMetadata.takenOn);
   const exportDate = asciiBytes(formatExifDate(exportedAt));
+  // EXIF DateTimeOriginal/DateTimeDigitized must describe capture time,
+  // not the later Full-HD export time. Fall back only when source EXIF is absent.
   const software = asciiBytes("Swar-Sadhika Full HD Export");
   const sourceCommentText = sourceCaptureDate
     ? asciiBytes("Source capture: " + sourceMetadata.takenOn)
@@ -105,8 +107,9 @@ function exifEntries(sourceMetadata, exportedAt, width, height) {
 
   const captureEntries = [];
   captureEntries.push({ tag: 0x9000, type: 7, count: exifVersion.length, data: exifVersion });
-  captureEntries.push({ tag: 0x9003, type: 2, count: exportDate.length, data: exportDate });
-  captureEntries.push({ tag: 0x9004, type: 2, count: exportDate.length, data: exportDate });
+  const originalCaptureDate = sourceCaptureDate || exportDate;
+  captureEntries.push({ tag: 0x9003, type: 2, count: originalCaptureDate.length, data: originalCaptureDate });
+  captureEntries.push({ tag: 0x9004, type: 2, count: originalCaptureDate.length, data: originalCaptureDate });
   captureEntries.push({ tag: 0x9101, type: 7, count: componentsConfiguration.length, data: componentsConfiguration });
   captureEntries.push({ tag: 0xa000, type: 7, count: flashpixVersion.length, data: flashpixVersion });
   captureEntries.push({ tag: 0xa001, type: 3, count: 1, value: 1 }); // sRGB
