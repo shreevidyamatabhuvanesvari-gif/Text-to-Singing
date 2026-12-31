@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readPhotoMetadata } from "../assets/js/photo-metadata.js";
+import { readFile } from "node:fs/promises";
+const moduleSource = await readFile(new URL("../assets/js/photo-metadata.js", import.meta.url), "utf8");
+const moduleUrl = "data:text/javascript;base64," + Buffer.from(moduleSource).toString("base64");
+const { readPhotoMetadata } = await import(moduleUrl);
 
 function put16(view, offset, value) { view.setUint16(offset, value, true); }
 function put32(view, offset, value) { view.setUint32(offset, value, true); }
@@ -11,7 +14,7 @@ function rational(view, offset, numerator, denominator) {
 
 function makeJpegWithExif() {
   // TIFF header + IFD0 (Make, Model, ExifIFD pointer) + Exif IFD.
-  const tiff = new Uint8Array(160);
+  const tiff = new Uint8Array(224);
   const view = new DataView(tiff.buffer);
   tiff.set([73, 73]); put16(view, 2, 42); put32(view, 4, 8);
   put16(view, 8, 3);
@@ -34,11 +37,11 @@ function makeJpegWithExif() {
   put32(view, 42, 70);
   put16(view, 70, 5);
   const exifEntries = [
-    [0x9003, 2, 20, 130],
-    [0x829a, 5, 1, 136],
-    [0x829d, 5, 1, 144],
+    [0x9003, 2, 20, 160],
+    [0x829a, 5, 1, 184],
+    [0x829d, 5, 1, 192],
     [0x8827, 3, 1, 100],
-    [0x920a, 5, 1, 152]
+    [0x920a, 5, 1, 200]
   ];
   for (let i = 0; i < exifEntries.length; i++) {
     const at = 72 + i * 12;
@@ -48,9 +51,9 @@ function makeJpegWithExif() {
   }
   put32(view, 132, 0);
   tiff.set(new TextEncoder().encode("2026:12:31 09:30:15\0"), 130);
-  rational(view, 136, 1, 100);
-  rational(view, 144, 18, 10);
-  rational(view, 152, 396, 100);
+  rational(view, 184, 1, 100);
+  rational(view, 192, 18, 10);
+  rational(view, 200, 396, 100);
 
   const payload = new Uint8Array(6 + tiff.length);
   payload.set([69, 120, 105, 102, 0, 0]); payload.set(tiff, 6);
