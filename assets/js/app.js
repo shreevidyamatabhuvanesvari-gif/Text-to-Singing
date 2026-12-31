@@ -1,4 +1,5 @@
 import { readPhotoMetadata } from "./photo-metadata.js";
+import { createFullHdPhoto } from "./photo-export.js";
 /* QUALITY LABEL: PURE-PRODUCTION-LEVEL-5
  * Certification status: pending TypeScript source migration and test evidence.
  * This is the current browser runtime controller; it is not the audio engine.
@@ -26,6 +27,7 @@ import { readPhotoMetadata } from "./photo-metadata.js";
     photoActions: byId("photoActions"),
     chooseFolder: /** @type {HTMLButtonElement} */ (byId("chooseFolder")),
     downloadOriginal: /** @type {HTMLButtonElement} */ (byId("downloadOriginal")),
+    downloadFullHd: /** @type {HTMLButtonElement} */ (byId("downloadFullHd")),
     photoCount: byId("photoCount"),
     mediaStage: byId("mediaStage"),
     emptyState: byId("emptyState"),
@@ -210,6 +212,7 @@ import { readPhotoMetadata } from "./photo-metadata.js";
     ui.photoActions.hidden = count === 0;
     ui.photoCount.textContent = count ? count + " फोटो चुनी गईं" : "";
     ui.downloadOriginal.disabled = count === 0;
+    ui.downloadFullHd.disabled = count === 0;
     ui.chooseFolder.disabled = typeof window.showDirectoryPicker !== "function";
     ui.chooseFolder.title = ui.chooseFolder.disabled
       ? "इस ब्राउज़र में फ़ोल्डर चुनने की सुविधा उपलब्ध नहीं है।"
@@ -297,7 +300,6 @@ import { readPhotoMetadata } from "./photo-metadata.js";
       if (files.some((file) => !Number.isSafeInteger(file.size) || file.size <= 0)) {
         throw new Error("चयनित फोटो की मूल फ़ाइल आकार-जाँच विफल हुई।");
       }
-      const cameraOriginals = await requireCameraOriginalMetadata(files);
       if (selectedDownloadDirectory) {
         const reservedNames = new Set();
         let verified = 0;
@@ -318,13 +320,11 @@ import { readPhotoMetadata } from "./photo-metadata.js";
           }
           verified += 1;
         }
-        setStatus(verified + " मूल फोटो चुने हुए फ़ोल्डर में सहेजी गईं। फ़ाइल आकार और SHA-256 जाँच सफल; कुल मूल आकार " + formatFileSize(totalBytes) + "।", "success");
+        setStatus(verified + " मूल फोटो चुने हुए फ़ोल्डर में सहेजी गईं। SHA-256 सत्यापन सफल; कुल " + formatFileSize(totalBytes) + "।", "success");
       } else {
         for (const file of files) {
           const rawBlob = file.slice(0, file.size, file.type || "application/octet-stream");
-          if (rawBlob.size !== file.size) {
-            throw new Error(file.name + " के मूल bytes की आकार-जाँच विफल हुई।");
-          }
+          if (rawBlob.size !== file.size) throw new Error(file.name + " के मूल bytes की आकार-जाँच विफल हुई।");
           const url = URL.createObjectURL(rawBlob);
           const link = document.createElement("a");
           link.href = url;
@@ -335,12 +335,102 @@ import { readPhotoMetadata } from "./photo-metadata.js";
           link.remove();
           window.setTimeout(() => URL.revokeObjectURL(url), 30000);
         }
-        setStatus(files.length + " कैमरा-EXIF वाली मूल फोटो (" + formatFileSize(totalBytes) + ") Android/Chrome को भेजी गईं। स्रोत फ़ाइल के bytes बिना resize या recompression दिए गए।", "success");
+        setStatus(files.length + " मूल फोटो (" + formatFileSize(totalBytes) + ") डाउनलोड के लिए भेजी गईं।", "success");
       }
     } catch (error) {
-      setStatus("फोटो सहेजने/सत्यापित करने में त्रुटि हुई: " + (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
+      setStatus("मूल फोटो सहेजने/सत्यापित करने में त्रुटि हुई: " + (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
     } finally {
       ui.downloadOriginal.disabled = false;
+    }
+  }
+
+  async function downloadFullHdPhotos() {
+    if (!selectedImageFiles.length) return;
+    const files = [...selectedImageFiles];
+    ui.downloadFullHd.disabled = true;
+    const generation = ++photoInfoGeneration;
+    try {
+      const exports = [];
+      for (const sourceFile of files) {
+        const sourceMetadata = await readPhotoMetadata(sourceFile);
+        const exportedFile = await createFullHdPhoto(sourceFile, sourceMetadata);
+        const exportedMetadata = await readPhotoMetadata(exportedFile);
+        const expectedLandscape = sourceMetadata.dimensions &&
+          sourceMetadata.dimensions.width >= sourceMetadata.dimensions.height;
+        const expectedWidth = expectedLandscape ? 1920 : 1080;
+        const expectedHeight = expectedLandscape ? 1080 : 1920;
+        if (!exportedMetadata.dimensions ||
+            exportedMetadata.dimensions.width !== expectedWidth ||
+            exportedMetadata.dimensions.height !== expectedHeight ||
+            exportedMetadata.kind !== "image/jpeg") {
+          throw new Error(sourceFile.name + " का Full HD dimensions/format सत्यापन विफल हुआ।");
+        }
+        exports.push({ sourceFile, sourceMetadata, exportedFile, exportedMetadata });
+      }
+
+      if (selectedDownloadDirectory) {
+        const reservedNames = new Set();
+        for (const item of exports) {
+          const handle = await createUniquePhotoHandle(
+            selectedDownloadDirectory, item.exportedFile.name, reservedNames
+          );
+          const writable = await handle.createWritable();
+          try {
+            await writable.write(item.exportedFile);
+            await writable.close();
+          } catch (error) {
+            try { await writable.abort(); } catch (_) { /* stream may already be closed */ }
+            throw error;
+          }
+          const savedFile = await handle.getFile();
+          if (savedFile.size !== item.exportedFile.size ||
+              await sha256Hex(savedFile) !== await sha256Hex(item.exportedFile)) {
+            throw new Error(item.exportedFile.name + " का Full HD डाउनलोड सत्यापन विफल हुआ।");
+          }
+          item.savedFile = savedFile;
+        }
+      } else {
+        for (const item of exports) {
+          const url = URL.createObjectURL(item.exportedFile);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = safeDownloadName(item.exportedFile.name);
+          link.hidden = true;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+        }
+      }
+
+      if (generation === photoInfoGeneration) {
+        photoInfoList.replaceChildren();
+        for (const item of exports) {
+          photoInfoList.appendChild(renderPhotoInfoCard(
+            item.savedFile || item.exportedFile,
+            item.exportedMetadata,
+            {
+              fileName: item.exportedFile.name,
+              sourceName: item.sourceFile.name,
+              sourceMetadata: item.sourceMetadata,
+              exportLabel: "Full HD निर्यात",
+              exportSize: item.exportedMetadata.sizeBytes
+            }
+          ));
+        }
+      }
+      const totalBytes = exports.reduce((total, item) => total + item.exportedMetadata.sizeBytes, 0);
+      const mbCount = exports.filter((item) => item.exportedMetadata.sizeBytes >= 1024 * 1024).length;
+      setStatus(
+        exports.length + " Full HD फोटो तैयार (" + formatFileSize(totalBytes) +
+        ")। " + mbCount + " फोटो 1 MB या उससे अधिक हैं। डाउनलोड फ़ाइल का आकार वास्तविक JPEG सामग्री पर निर्भर है।",
+        "success"
+      );
+    } catch (error) {
+      setStatus("Full HD फोटो तैयार/डाउनलोड नहीं हो सकीं: " +
+        (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
+    } finally {
+      ui.downloadFullHd.disabled = false;
     }
   }
 
@@ -410,14 +500,19 @@ import { readPhotoMetadata } from "./photo-metadata.js";
     return parts.length ? parts.join(" · ") : "इस फोटो में कैमरा सेटिंग उपलब्ध नहीं है";
   }
 
-  function renderPhotoInfoCard(file, metadata) {
+  function renderPhotoInfoCard(file, metadata, exportDetails = null) {
     const card = document.createElement("article");
     card.className = "photo-info-card";
     const title = document.createElement("h4");
-    title.textContent = file.name || "फोटो";
+    title.textContent = exportDetails ? exportDetails.fileName : (file.name || "फोटो");
     const details = document.createElement("div");
     details.className = "photo-info-details";
     addPhotoInfoRow(details, "File Size", formatFileSize(metadata.sizeBytes));
+    if (exportDetails) {
+      addPhotoInfoRow(details, "Photo type", exportDetails.exportLabel);
+      addPhotoInfoRow(details, "Source photo", exportDetails.sourceName);
+      addPhotoInfoRow(details, "Exported on", formatInfoDate(metadata.lastModified));
+    }
     addPhotoInfoRow(details, "Last modified", formatInfoDate(metadata.lastModified));
     addPhotoInfoRow(details, "Kind", photoKindLabel(metadata.kind));
     const cameraIdentity = [metadata.cameraMake, metadata.cameraModel].filter(Boolean).join(" ").trim();
@@ -430,6 +525,9 @@ import { readPhotoMetadata } from "./photo-metadata.js";
       addPhotoInfoRow(details, "Dimensions", "उपलब्ध नहीं");
     }
     addPhotoInfoRow(details, "Taken on", formatTakenOn(metadata.takenOn, metadata.cameraModel || metadata.cameraMake));
+    if (exportDetails && !metadata.cameraModel && !metadata.cameraMake) {
+      addPhotoInfoRow(details, "Camera identity", "मूल फोटो के EXIF में उपलब्ध नहीं");
+    }
     card.append(title, details);
     return card;
   }
@@ -710,6 +808,7 @@ import { readPhotoMetadata } from "./photo-metadata.js";
   });
   ui.chooseFolder.addEventListener("click", chooseDownloadFolder);
   ui.downloadOriginal.addEventListener("click", downloadOriginalPhotos);
+  ui.downloadFullHd.addEventListener("click", downloadFullHdPhotos);
   ui.sourceText.addEventListener("input", renderPreview);
   ui.fullScreenSing.addEventListener("click", startSinging);
   document.addEventListener("fullscreenchange", handleFullscreenChange);
