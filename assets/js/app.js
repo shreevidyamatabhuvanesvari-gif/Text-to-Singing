@@ -24,6 +24,10 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
   const ui = {
     sourceText: /** @type {HTMLTextAreaElement} */ (byId("sourceText")),
     mediaPicker: /** @type {HTMLInputElement} */ (byId("mediaPicker")),
+    cameraOriginalPicker: /** @type {HTMLInputElement} */ (byId("cameraOriginalPicker")),
+    cameraOriginalFileName: byId("cameraOriginalFileName"),
+    matchCameraOriginals: /** @type {HTMLButtonElement} */ (byId("matchCameraOriginals")),
+    cameraOriginalStatus: byId("cameraOriginalStatus"),
     photoActions: byId("photoActions"),
     chooseFolder: /** @type {HTMLButtonElement} */ (byId("chooseFolder")),
     downloadOriginal: /** @type {HTMLButtonElement} */ (byId("downloadOriginal")),
@@ -76,6 +80,10 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
   let mediaObjectUrl = null;
   /** @type {File[]} */
   let selectedImageFiles = [];
+  /** @type {File[]} */
+  let selectedOriginalCameraFiles = [];
+  /** @type {Map<File, File>} */
+  let matchedCameraOriginals = new Map();
   /** @type {FileSystemDirectoryHandle | null} */
   let selectedDownloadDirectory = null;
   let selectedDownloadLocationLabel = null;
@@ -211,7 +219,12 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
   function updatePhotoActions() {
     const count = selectedImageFiles.length;
     ui.photoActions.hidden = count === 0;
+    byId("cameraOriginalRow").hidden = count === 0;
     ui.photoCount.textContent = count ? count + " फोटो चुनी गईं" : "";
+    ui.matchCameraOriginals.disabled = count === 0 || selectedOriginalCameraFiles.length === 0;
+    ui.cameraOriginalFileName.textContent = selectedOriginalCameraFiles.length
+      ? selectedOriginalCameraFiles.length + " संभावित मूल कैमरा फ़ाइलें चुनी गईं"
+      : "मूल कैमरा फ़ाइलें नहीं चुनी गईं";
     const canChooseDirectory = typeof window.showDirectoryPicker === "function";
     const hasCameraFolder = Boolean(selectedDownloadDirectory);
     ui.downloadOriginal.disabled = count === 0 || !hasCameraFolder;
@@ -322,7 +335,7 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       // Keep the previous valid destination until the new destination passes
       // both name and write-permission checks.
       selectedDownloadDirectory = cameraDirectory;
-      selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(cameraDirectory.name || "Camera") + " (पूरा डिवाइस पथ ब्राउज़र उपलब्ध नहीं कराता)";
+      selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(selectedDownloadDirectory.name || "Camera");
       updatePhotoActions();
       void refreshPhotoInfo();
       setStatus(
@@ -344,15 +357,122 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
     }
   }
 
+  async function imageDifferenceHash(file) {
+    if (typeof createImageBitmap !== "function") {
+      throw new Error("इस ब्राउज़र में फोटो दृश्य-मिलान सुविधा उपलब्ध नहीं है।");
+    }
+    const bitmap = await createImageBitmap(file);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 9;
+      canvas.height = 8;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("फोटो मिलान के लिए Canvas उपलब्ध नहीं है।");
+      context.drawImage(bitmap, 0, 0, 9, 8);
+      const pixels = context.getImageData(0, 0, 9, 8).data;
+      let hash = 0n;
+      let bit = 0n;
+      for (let y = 0; y < 8; y += 1) {
+        for (let x = 0; x < 8; x += 1) {
+          const left = ((y * 9 + x) * 4);
+          const right = left + 4;
+          const grayLeft = pixels[left] * 0.299 + pixels[left + 1] * 0.587 + pixels[left + 2] * 0.114;
+          const grayRight = pixels[right] * 0.299 + pixels[right + 1] * 0.587 + pixels[right + 2] * 0.114;
+          if (grayLeft > grayRight) hash |= 1n << bit;
+          bit += 1n;
+        }
+      }
+      return hash;
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  function hashDistance(left, right) {
+    let value = left ^ right;
+    let count = 0;
+    while (value) {
+      value &= value - 1n;
+      count += 1;
+    }
+    return count;
+  }
+
+  async function matchOriginalCameraFiles() {
+    if (!selectedImageFiles.length || !selectedOriginalCameraFiles.length) return;
+    ui.matchCameraOriginals.disabled = true;
+    ui.cameraOriginalStatus.textContent = "दृश्य-समानता और मूल कैमरा EXIF जाँची जा रही है…";
+    try {
+      const candidateRecords = [];
+      for (const file of selectedOriginalCameraFiles) {
+        const metadata = await readPhotoMetadata(file);
+        if (!metadata.cameraModel || !metadata.takenOn || !metadata.exifPresent) continue;
+        candidateRecords.push({ file, hash: await imageDifferenceHash(file), metadata });
+      }
+      if (!candidateRecords.length) {
+        throw new Error("चुनी गई फ़ाइलों में सत्यापन योग्य Camera Model और DateTimeOriginal वाला मूल EXIF नहीं मिला।");
+      }
+      const used = new Set();
+      const matches = new Map();
+      for (const telegramFile of selectedImageFiles) {
+        const sourceHash = await imageDifferenceHash(telegramFile);
+        const ranked = candidateRecords
+          .filter((candidate) => !used.has(candidate.file))
+          .map((candidate) => ({ ...candidate, distance: hashDistance(sourceHash, candidate.hash) }))
+          .sort((a, b) => a.distance - b.distance);
+        const best = ranked[0];
+        const runnerUp = ranked[1];
+        if (!best || best.distance > 10 || (runnerUp && runnerUp.distance - best.distance < 3)) {
+          throw new Error(
+            telegramFile.name + " का एकल, स्पष्ट मूल कैमरा मिलान नहीं मिला। " +
+            "ऐप किसी दूसरी फोटो को अनुमान से मूल नहीं मानेगा।"
+          );
+        }
+        used.add(best.file);
+        matches.set(telegramFile, best.file);
+      }
+      matchedCameraOriginals = matches;
+      ui.cameraOriginalStatus.textContent = matches.size + " फोटो का मूल कैमरा फ़ाइल से मिलान हुआ।";
+      setStatus(
+        matches.size + " फोटो के लिए दृश्य-समानता और मूल कैमरा EXIF वाला एकल मिलान मिला। " +
+        "मूल डाउनलोड में वही कैमरा फ़ाइलें सुरक्षित की जाएँगी।",
+        "success"
+      );
+      ui.downloadOriginal.textContent = "मिलाई गई मूल कैमरा फोटो डाउनलोड करें";
+      void refreshPhotoInfo();
+    } catch (error) {
+      matchedCameraOriginals = new Map();
+      ui.cameraOriginalStatus.textContent = error && error.message ? error.message : "मिलान विफल हुआ।";
+      setStatus(ui.cameraOriginalStatus.textContent, "error");
+    } finally {
+      ui.matchCameraOriginals.disabled = selectedImageFiles.length === 0 || selectedOriginalCameraFiles.length === 0;
+    }
+  }
+
+  function resolveCameraSourceFiles() {
+    return selectedImageFiles.map((telegramFile) => {
+      const matched = matchedCameraOriginals.get(telegramFile);
+      return matched || telegramFile;
+    });
+  }
+
   async function downloadOriginalPhotos() {
     if (!selectedImageFiles.length) return;
     if (!selectedDownloadDirectory) {
       setStatus("पहले Internal storage > DCIM फ़ोल्डर चुनें। मूल फोटो सीधे DCIM/Camera में सेव होंगी।", "error");
       return;
     }
-    const files = [...selectedImageFiles];
+    const files = resolveCameraSourceFiles();
     ui.downloadOriginal.disabled = true;
     try {
+      if (files.some((file) => !matchedCameraOriginals.has(selectedImageFiles[files.indexOf(file)]))) {
+        for (const file of files) {
+          const metadata = await readPhotoMetadata(file);
+          if (!metadata.cameraModel || !metadata.takenOn || !metadata.exifPresent) {
+            throw new Error("Telegram फोटो का मूल कैमरा फ़ाइल से मिलान करें। बिना वास्तविक कैमरा EXIF वाली फ़ाइल को कैमरा मूल के रूप में डाउनलोड नहीं किया जाएगा।");
+          }
+        }
+      }
       const totalBytes = files.reduce((total, file) => total + file.size, 0);
       if (files.some((file) => !Number.isSafeInteger(file.size) || file.size <= 0)) {
         throw new Error("चयनित फोटो की मूल फ़ाइल आकार-जाँच विफल हुई।");
@@ -378,7 +498,7 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       }
       selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(cameraDirectory.name || "Camera") + " (पूरा डिवाइस पथ ब्राउज़र उपलब्ध नहीं कराता)";
       setStatus(
-        verified + " मूल फोटो DCIM/Camera में सेव हुईं। SHA-256 सत्यापन सफल; कुल " +
+        verified + " वास्तविक कैमरा मूल फ़ाइलें चुने गए Camera फ़ोल्डर में सेव हुईं। SHA-256 सत्यापन सफल; कुल " +
         formatFileSize(totalBytes) + "।",
         "success"
       );
@@ -660,9 +780,18 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       loading.textContent = (file.name || "फोटो") + " की जानकारी पढ़ी जा रही है…";
       photoInfoList.appendChild(loading);
       try {
-        const metadata = await readPhotoMetadata(file);
+        const matchedOriginal = matchedCameraOriginals.get(file);
+        const infoFile = matchedOriginal || file;
+        const metadata = await readPhotoMetadata(infoFile);
         if (generation !== photoInfoGeneration) return;
-        loading.replaceWith(renderPhotoInfoCard(file, metadata));
+        const card = renderPhotoInfoCard(infoFile, metadata);
+        if (matchedOriginal) {
+          const note = document.createElement("p");
+          note.className = "photo-info-loading";
+          note.textContent = "Telegram प्रति का दृश्य-मिलान इस मूल कैमरा फ़ाइल से हुआ: " + matchedOriginal.name;
+          card.insertBefore(note, card.children[1] || null);
+        }
+        loading.replaceWith(card);
       } catch (error) {
         if (generation !== photoInfoGeneration) return;
         const failure = document.createElement("p");
@@ -907,6 +1036,11 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       return;
     }
     selectedImageFiles = images;
+    selectedOriginalCameraFiles = [];
+    matchedCameraOriginals = new Map();
+    ui.cameraOriginalPicker.value = "";
+    ui.cameraOriginalStatus.textContent = "";
+    ui.downloadOriginal.textContent = "मूल फोटो डाउनलोड करें";
     updatePhotoActions();
     void refreshPhotoInfo();
     if (videos.length) {
@@ -919,6 +1053,15 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       setStatus(images.length + " फोटो चुनी गईं। डाउनलोड मूल फाइलों से होगा।", "success");
     }
   });
+  ui.cameraOriginalPicker.addEventListener("change", () => {
+    selectedOriginalCameraFiles = Array.from(ui.cameraOriginalPicker.files || [])
+      .filter((file) => file.type.startsWith("image/"));
+    matchedCameraOriginals = new Map();
+    ui.cameraOriginalStatus.textContent = "";
+    ui.downloadOriginal.textContent = "मूल फोटो डाउनलोड करें";
+    updatePhotoActions();
+  });
+  ui.matchCameraOriginals.addEventListener("click", matchOriginalCameraFiles);
   ui.chooseFolder.addEventListener("click", chooseDownloadFolder);
   ui.downloadOriginal.addEventListener("click", downloadOriginalPhotos);
   ui.downloadFullHd.addEventListener("click", downloadFullHdPhotos);
