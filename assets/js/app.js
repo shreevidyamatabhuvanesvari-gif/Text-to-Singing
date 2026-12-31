@@ -322,7 +322,7 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       // Keep the previous valid destination until the new destination passes
       // both name and write-permission checks.
       selectedDownloadDirectory = cameraDirectory;
-      selectedDownloadLocationLabel = "/storage/emulated/0/DCIM/Camera/";
+      selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(cameraDirectory.name || "Camera") + " (पूरा डिवाइस पथ ब्राउज़र उपलब्ध नहीं कराता)";
       updatePhotoActions();
       void refreshPhotoInfo();
       setStatus(
@@ -376,7 +376,7 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
         }
         verified += 1;
       }
-      selectedDownloadLocationLabel = "/storage/emulated/0/DCIM/Camera/";
+      selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(cameraDirectory.name || "Camera") + " (पूरा डिवाइस पथ ब्राउज़र उपलब्ध नहीं कराता)";
       setStatus(
         verified + " मूल फोटो DCIM/Camera में सेव हुईं। SHA-256 सत्यापन सफल; कुल " +
         formatFileSize(totalBytes) + "।",
@@ -456,7 +456,7 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
           }
           item.savedFile = savedFile;
         }
-        selectedDownloadLocationLabel = "/storage/emulated/0/DCIM/Camera/";
+        selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(cameraDirectory.name || "Camera") + " (पूरा डिवाइस पथ ब्राउज़र उपलब्ध नहीं कराता)";
       }
 
       if (generation === photoInfoGeneration) {
