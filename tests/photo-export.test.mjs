@@ -7,7 +7,7 @@ const exporterSource = await readFile(new URL("../assets/js/photo-export.js", im
 const metadataSource = await readFile(new URL("../assets/js/photo-metadata.js", import.meta.url), "utf8");
 const exporter = await import("data:text/javascript;base64," + Buffer.from(exporterSource).toString("base64"));
 const metadataModule = await import("data:text/javascript;base64," + Buffer.from(metadataSource).toString("base64"));
-const { getFullHdLayout, injectCaptureExif } = exporter;
+const { getFullHdLayout, injectCaptureExif, injectPngExif } = exporter;
 const { readPhotoMetadata } = metadataModule;
 
 function minimalJpeg(width = 1080, height = 1920) {
@@ -84,6 +84,63 @@ test("missing source camera data is not invented", async () => {
   assert.equal(metadata.takenOn, "2026:12:31 12:30:00");
   assert.equal(metadata.cameraSettings.iso, null);
   assert.deepEqual(metadata.dimensions, { width: 1080, height: 1920 });
+});
+
+
+test("PNG eXIf round-trip preserves source camera settings", async () => {
+  const exportedAt = new Date("2026-12-31T18:40:00");
+  const source = {
+    cameraMake: "Vivo",
+    cameraModel: "V2109",
+    takenOn: "2026:12:31 18:31:26",
+    cameraSettings: {
+      aperture: "f/1.8",
+      shutterSpeed: "1/25 s",
+      focalLength: "3.96 mm",
+      iso: 1797
+    }
+  };
+  const png = new Uint8Array([
+    137, 80, 78, 71, 13, 10, 26, 10,
+    0, 0, 0, 13, 73, 72, 68, 82,
+    0, 0, 4, 56, 0, 0, 7, 128,
+    8, 2, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 73, 69, 78, 68, 0, 0, 0, 0
+  ]);
+  const output = injectPngExif(png, source, exportedAt, 1080, 1920);
+  const file = new File([output], "camera-FullHD.png", {
+    type: "image/png",
+    lastModified: exportedAt.getTime()
+  });
+  const metadata = await readPhotoMetadata(file);
+  assert.equal(metadata.cameraMake, "Vivo");
+  assert.equal(metadata.cameraModel, "V2109");
+  assert.equal(metadata.takenOn, "2026:12:31 18:40:00");
+  assert.equal(metadata.cameraSettings.aperture, "f/1.8");
+  assert.equal(metadata.cameraSettings.shutterSpeed, "1/25 s");
+  assert.equal(metadata.cameraSettings.focalLength, "3.96 mm");
+  assert.equal(metadata.cameraSettings.iso, 1797);
+});
+
+test("PNG EXIF does not invent missing camera settings", async () => {
+  const exportedAt = new Date("2026-12-31T18:40:00");
+  const png = new Uint8Array([
+    137, 80, 78, 71, 13, 10, 26, 10,
+    0, 0, 0, 13, 73, 72, 68, 82,
+    0, 0, 4, 56, 0, 0, 7, 128,
+    8, 2, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 73, 69, 78, 68, 0, 0, 0, 0
+  ]);
+  const output = injectPngExif(png, {}, exportedAt, 1080, 1920);
+  const file = new File([output], "no-camera-data.png", {
+    type: "image/png",
+    lastModified: exportedAt.getTime()
+  });
+  const metadata = await readPhotoMetadata(file);
+  assert.equal(metadata.cameraMake, null);
+  assert.equal(metadata.cameraModel, null);
+  assert.equal(metadata.cameraSettings.iso, null);
+  assert.equal(metadata.takenOn, "2026:12:31 18:40:00");
 });
 
 test("EXIF injection rejects non-JPEG and invalid dimensions", () => {
