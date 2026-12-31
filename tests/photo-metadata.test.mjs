@@ -134,7 +134,7 @@ test("all camera and Taken on details stay explicitly absent when the source has
     fileDateTime: null, imageUniqueId: null
   });
   assert.deepEqual(metadata.lens, { make: null, model: null, specification: null });
-  assert.deepEqual(metadata.cameraSettings, {});
+  assert.deepEqual(metadata.cameraSettings, { aperture: null, shutterSpeed: null, iso: null, focalLength: null, focalLength35mm: null, exposureProgram: null, meteringMode: null, flash: null, exposureBias: null, brightness: null, maxAperture: null, subjectDistance: null, lightSource: null, whiteBalance: null, digitalZoom: null, sceneCaptureType: null, gainControl: null, contrast: null, saturation: null, sharpness: null, sensingMethod: null, colorSpace: null, focalPlaneXResolution: null, focalPlaneYResolution: null, focalPlaneResolutionUnit: null, exposureMode: null, customRendered: null, subjectDistanceRange: null, sensitivityType: null, recommendedExposureIndex: null, standardOutputSensitivity: null, isoSpeed: null });
 });
 
 test("does not modify the source photo bytes", async () => {
