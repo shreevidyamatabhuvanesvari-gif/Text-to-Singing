@@ -196,6 +196,83 @@ function buildTiff(sourceMetadata, exportedAt, width, height) {
  * Camera/capture values come only from the source file's parsed EXIF.
  * Software and DateTime explicitly describe the Full-HD export operation.
  */
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function writeU32BE(view, offset, value) {
+  view.setUint32(offset, value, false);
+}
+
+/**
+ * Add a standard PNG eXIf chunk. Camera fields are copied only from the
+ * selected source photo's parsed EXIF; no missing capture fact is invented.
+ */
+export function injectPngExif(pngBytes, sourceMetadata, exportedAt = new Date(), width = 1080, height = 1920) {
+  const input = pngBytes instanceof Uint8Array ? pngBytes : new Uint8Array(pngBytes);
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (input.length < 20 || !signature.every((byte, index) => input[index] === byte)) {
+    throw new TypeError("Full-HD export encoder did not return a PNG file.");
+  }
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+    throw new TypeError("Export dimensions are invalid.");
+  }
+
+  const tiff = buildTiff(sourceMetadata || {}, exportedAt, width, height);
+  const type = new Uint8Array([101, 88, 73, 102]); // eXIf
+  const crcInput = new Uint8Array(type.length + tiff.length);
+  crcInput.set(type, 0);
+  crcInput.set(tiff, type.length);
+  const chunk = new Uint8Array(12 + tiff.length);
+  const chunkView = new DataView(chunk.buffer);
+  writeU32BE(chunkView, 0, tiff.length);
+  chunk.set(type, 4);
+  chunk.set(tiff, 8);
+  writeU32BE(chunkView, 8 + tiff.length, crc32(crcInput));
+
+  let offset = 8;
+  let insertAt = -1;
+  let existingExifStart = -1;
+  let existingExifEnd = -1;
+  while (offset + 12 <= input.length) {
+    const view = new DataView(input.buffer, input.byteOffset + offset, 4);
+    const length = view.getUint32(0, false);
+    const typeText = String.fromCharCode(
+      input[offset + 4], input[offset + 5], input[offset + 6], input[offset + 7]
+    );
+    const end = offset + 12 + length;
+    if (end > input.length) throw new TypeError("PNG chunk length exceeds file bounds.");
+    if (typeText === "IHDR") insertAt = end;
+    if (typeText === "eXIf") {
+      existingExifStart = offset;
+      existingExifEnd = end;
+    }
+    if (typeText === "IEND") break;
+    offset = end;
+  }
+  if (insertAt < 0) throw new TypeError("PNG image has no valid IHDR chunk.");
+  let source = input;
+  if (existingExifStart >= 0) {
+    const withoutExistingExif = new Uint8Array(input.length - (existingExifEnd - existingExifStart));
+    withoutExistingExif.set(input.subarray(0, existingExifStart), 0);
+    withoutExistingExif.set(input.subarray(existingExifEnd), existingExifStart);
+    source = withoutExistingExif;
+    insertAt = existingExifStart < insertAt ? insertAt - (existingExifEnd - existingExifStart) : insertAt;
+  }
+  const output = new Uint8Array(source.length + chunk.length);
+  output.set(source.subarray(0, insertAt), 0);
+  output.set(chunk, insertAt);
+  output.set(source.subarray(insertAt), insertAt + chunk.length);
+  return output;
+}
+
 export function injectCaptureExif(jpegBytes, sourceMetadata, exportedAt = new Date(), width = 1080, height = 1920) {
   const input = jpegBytes instanceof Uint8Array ? jpegBytes : new Uint8Array(jpegBytes);
   if (input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8) {
@@ -263,24 +340,39 @@ export async function createFullHdPhoto(file, sourceMetadata, options = {}) {
     context.imageSmoothingQuality = "high";
     context.drawImage(bitmap, layout.left, layout.top, layout.drawWidth, layout.drawHeight);
 
-    let encoded = await canvasToBlob(canvas, "image/jpeg", 0.99);
+    let encoded = await canvasToBlob(canvas, "image/jpeg", 1);
     if (encoded.type !== "image/jpeg") {
       throw new Error("यह ब्राउज़र उच्च-गुणवत्ता वाला JPEG निर्यात नहीं कर पाया।");
     }
+
+    // JPEG quality is already at its maximum. If the compressed result is
+    // still below 1 MiB, prefer lossless PNG rather than adding fake padding
+    // or noise solely to inflate the file size.
+    let outputType = "image/jpeg";
+    let outputExtension = ".jpg";
+    let encodedBytes;
+    let finalBytes;
     if (encoded.size < MIN_MB_BYTES) {
-      const maximumQuality = await canvasToBlob(canvas, "image/jpeg", 1);
-      if (maximumQuality.type === "image/jpeg" && maximumQuality.size > encoded.size) encoded = maximumQuality;
+      const losslessPng = await canvasToBlob(canvas, "image/png");
+      if (losslessPng.type !== "image/png") {
+        throw new Error("कम आकार वाले JPEG के लिए lossless PNG निर्यात उपलब्ध नहीं है।");
+      }
+      outputType = "image/png";
+      outputExtension = ".png";
+      encodedBytes = new Uint8Array(await losslessPng.arrayBuffer());
+      finalBytes = injectPngExif(encodedBytes, sourceMetadata, exportedAt, layout.width, layout.height);
+    } else {
+      encodedBytes = new Uint8Array(await encoded.arrayBuffer());
+      finalBytes = injectCaptureExif(encodedBytes, sourceMetadata, exportedAt, layout.width, layout.height);
     }
 
-    const encodedBytes = new Uint8Array(await encoded.arrayBuffer());
-    const finalBytes = injectCaptureExif(encodedBytes, sourceMetadata, exportedAt, layout.width, layout.height);
     const pad = (number) => String(number).padStart(2, "0");
     const fileName = "IMG_" + exportedAt.getFullYear() +
       pad(exportedAt.getMonth() + 1) + pad(exportedAt.getDate()) + "_" +
       pad(exportedAt.getHours()) + pad(exportedAt.getMinutes()) +
-      pad(exportedAt.getSeconds()) + "-FullHD.jpg";
+      pad(exportedAt.getSeconds()) + "-FullHD" + outputExtension;
     return new runtime.File([finalBytes], fileName, {
-      type: "image/jpeg",
+      type: outputType,
       lastModified: exportedAt.getTime(),
     });
   } finally {
