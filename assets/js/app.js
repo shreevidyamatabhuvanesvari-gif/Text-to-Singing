@@ -1,5 +1,5 @@
 import { readPhotoMetadata } from "./photo-metadata.js";
-import { createFullHdPhoto } from "./photo-export.js";
+import { createFullHdPhoto } from "./photo-export.js?v=20261231-04";
 /* QUALITY LABEL: PURE-PRODUCTION-LEVEL-5
  * Certification status: pending TypeScript source migration and test evidence.
  * This is the current browser runtime controller; it is not the audio engine.
