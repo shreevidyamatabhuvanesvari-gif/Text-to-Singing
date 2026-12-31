@@ -73,6 +73,10 @@
     .upload-button:active, .secondary-button:active, .sing-button:active { transform: translateY(1px); }
     .file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
     .file-name { min-width: 0; color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+    .photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+    .photo-actions[hidden] { display: none !important; }
+    .photo-actions .secondary-button { min-height: 40px; }
+    .photo-actions .secondary-button:disabled { opacity: .55; cursor: not-allowed; }
     .media-panel { display: flex; flex-direction: column; gap: 14px; }
     .media-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .ratio-label { color: var(--muted); font-size: .78rem; white-space: nowrap; }
