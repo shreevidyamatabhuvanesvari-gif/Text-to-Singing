@@ -53,7 +53,7 @@ function makeJpegWithExif() {
     if (type === 3) put16(view, at + 8, value); else put32(view, at + 8, value);
   }
   put32(view, 132, 0);
-  tiff.set(new TextEncoder().encode("2026:12:31 09:30:15\0"), 130);
+  tiff.set(new TextEncoder().encode("2026:12:31 09:30:15\0"), 160);
   rational(view, 184, 1, 100);
   rational(view, 192, 18, 10);
   rational(view, 200, 396, 100);
