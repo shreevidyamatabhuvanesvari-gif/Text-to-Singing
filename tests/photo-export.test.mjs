@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getFullHdLayout, injectCaptureExif } from "../assets/js/photo-export.js";
-import { readPhotoMetadata } from "../assets/js/photo-metadata.js";
+import { readFile } from "node:fs/promises";
+
+const exporterSource = await readFile(new URL("../assets/js/photo-export.js", import.meta.url), "utf8");
+const metadataSource = await readFile(new URL("../assets/js/photo-metadata.js", import.meta.url), "utf8");
+const exporter = await import("data:text/javascript;base64," + Buffer.from(exporterSource).toString("base64"));
+const metadataModule = await import("data:text/javascript;base64," + Buffer.from(metadataSource).toString("base64"));
+const { getFullHdLayout, injectCaptureExif } = exporter;
+const { readPhotoMetadata } = metadataModule;
 
 function minimalJpeg() {
   return new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
