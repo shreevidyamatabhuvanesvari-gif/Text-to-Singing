@@ -136,11 +136,46 @@ function parseTiff(bytes) {
   if (!first) return null;
   const exifPointer = first.get(0x8769);
   const exif = Number.isInteger(exifPointer) ? ifd(exifPointer) : null;
-  if (!exif) return { cameraMake: first.get(0x010f) || null, cameraModel: first.get(0x0110) || null, takenOn: null, cameraSettings: {}, exifPresent: true };
+  const firstIfdText = (tag) => typeof first.get(tag) === "string" ? first.get(tag) : null;
+  if (!exif) {
+    return {
+      cameraMake: firstIfdText(0x010f),
+      cameraModel: firstIfdText(0x0110),
+      takenOn: null,
+      takenOnDetails: {
+        dateTimeOriginal: null,
+        subSecond: null,
+        offset: null,
+        dateTimeDigitized: null,
+        digitizedSubSecond: null,
+        digitizedOffset: null,
+        fileDateTime: firstIfdText(0x0132),
+        imageUniqueId: null
+      },
+      cameraSettings: {},
+      lens: { make: null, model: null, specification: null },
+      exifPresent: true
+    };
+  }
 
+  const readValue = (tag) => exif.get(tag);
   const readNumber = (tag) => {
-    const value = exif.get(tag);
+    const value = readValue(tag);
     return Array.isArray(value) ? value[0] : value;
+  };
+  const readText = (tag) => {
+    const value = readValue(tag);
+    return typeof value === "string" && value.length ? value : null;
+  };
+  const formatRationalTag = (tag, suffix = "") => {
+    const value = readNumber(tag);
+    return Number.isFinite(value) ? cleanNumber(value) + suffix : null;
+  };
+  const enumText = (tag, choices) => {
+    const value = readNumber(tag);
+    return Number.isFinite(value) && Object.prototype.hasOwnProperty.call(choices, value)
+      ? choices[value]
+      : null;
   };
   const exposure = readNumber(0x829a);
   const shutterApex = readNumber(0x9201);
@@ -148,19 +183,130 @@ function parseTiff(bytes) {
   const apertureApex = readNumber(0x9202);
   const focal = readNumber(0x920a);
   const iso = readNumber(0x8827) ?? readNumber(0x8833);
-  const seconds = Number.isFinite(exposure) ? exposure : (Number.isFinite(shutterApex) ? Math.pow(2, -shutterApex) : null);
-  const aperture = Number.isFinite(fNumber) ? fNumber : (Number.isFinite(apertureApex) ? Math.pow(2, apertureApex / 2) : null);
+  const seconds = Number.isFinite(exposure) && exposure > 0
+    ? exposure
+    : (Number.isFinite(shutterApex) ? Math.pow(2, -shutterApex) : null);
+  const aperture = Number.isFinite(fNumber) && fNumber > 0
+    ? fNumber
+    : (Number.isFinite(apertureApex) ? Math.pow(2, apertureApex / 2) : null);
+
+  const cameraSettings = {
+    aperture: Number.isFinite(aperture) ? "f/" + cleanNumber(aperture) : null,
+    shutterSpeed: Number.isFinite(seconds) ? exposureLabel(seconds) : null,
+    iso: Number.isFinite(iso) ? Math.round(iso) : null,
+    focalLength: Number.isFinite(focal) ? cleanNumber(focal) + " mm" : null,
+    focalLength35mm: formatRationalTag(0xa405, " mm"),
+    exposureProgram: enumText(0x8822, {
+      0: "Not defined", 1: "Manual", 2: "Normal program", 3: "Aperture priority",
+      4: "Shutter priority", 5: "Creative program", 6: "Action program",
+      7: "Portrait mode", 8: "Landscape mode"
+    }),
+    meteringMode: enumText(0x9207, {
+      0: "Unknown", 1: "Average", 2: "Center-weighted average", 3: "Spot",
+      4: "Multi-spot", 5: "Pattern", 6: "Partial", 255: "Other"
+    }),
+    flash: (() => {
+      const value = readNumber(0x9209);
+      if (!Number.isFinite(value)) return null;
+      const fired = Boolean(value & 1);
+      const returnStatus = (value >> 1) & 3;
+      const mode = (value >> 3) & 3;
+      const parts = [fired ? "Fired" : "Did not fire"];
+      if (returnStatus === 2) parts.push("return detected");
+      else if (returnStatus === 3) parts.push("return not detected");
+      if (mode === 1) parts.push("compulsory flash");
+      else if (mode === 2) parts.push("compulsory suppression");
+      else if (mode === 3) parts.push("automatic mode");
+      return parts.join(", ");
+    })(),
+    exposureBias: formatRationalTag(0x9204, " EV"),
+    brightness: formatRationalTag(0x9203, " EV"),
+    maxAperture: (() => {
+      const value = readNumber(0x9205);
+      return Number.isFinite(value) ? "f/" + cleanNumber(Math.pow(2, value / 2)) : null;
+    })(),
+    subjectDistance: (() => {
+      const value = readNumber(0x9206);
+      if (!Number.isFinite(value) || value < 0) return null;
+      return value >= 65535 ? "Unknown" : cleanNumber(value) + " m";
+    })(),
+    lightSource: enumText(0x9208, {
+      0: "Unknown", 1: "Daylight", 2: "Fluorescent", 3: "Tungsten",
+      4: "Flash", 9: "Fine weather", 10: "Cloudy", 11: "Shade",
+      12: "Daylight fluorescent", 13: "Day white fluorescent",
+      14: "Cool white fluorescent", 15: "White fluorescent",
+      16: "Warm white fluorescent", 17: "Standard light A",
+      18: "Standard light B", 19: "Standard light C",
+      20: "D55", 21: "D65", 22: "D75", 23: "D50", 24: "ISO studio tungsten"
+    }),
+    whiteBalance: enumText(0xa403, { 0: "Auto", 1: "Manual" }),
+    digitalZoom: (() => {
+      const value = readNumber(0xa404);
+      return Number.isFinite(value) ? cleanNumber(value) + "×" : null;
+    })(),
+    sceneCaptureType: enumText(0xa406, {
+      0: "Standard", 1: "Landscape", 2: "Portrait", 3: "Night scene"
+    }),
+    gainControl: enumText(0xa407, {
+      0: "None", 1: "Low gain up", 2: "High gain up",
+      3: "Low gain down", 4: "High gain down"
+    }),
+    contrast: enumText(0xa408, { 0: "Normal", 1: "Soft", 2: "Hard" }),
+    saturation: enumText(0xa409, { 0: "Normal", 1: "Low", 2: "High" }),
+    sharpness: enumText(0xa40a, { 0: "Normal", 1: "Soft", 2: "Hard" }),
+    sensingMethod: enumText(0xa217, {
+      1: "Not defined", 2: "One-chip color area", 3: "Two-chip color area",
+      4: "Three-chip color area", 5: "Color sequential area",
+      7: "Trilinear sensor", 8: "Color sequential linear sensor"
+    }),
+    colorSpace: enumText(0xa001, { 1: "sRGB", 2: "Adobe RGB", 65535: "Uncalibrated" }),
+    focalPlaneXResolution: formatRationalTag(0xa20e),
+    focalPlaneYResolution: formatRationalTag(0xa20f),
+    focalPlaneResolutionUnit: enumText(0xa210, { 2: "inches", 3: "centimeters", 4: "millimeters", 5: "micrometers" }),
+    exposureMode: enumText(0xa402, { 0: "Auto exposure", 1: "Manual exposure", 2: "Auto bracket" }),
+    customRendered: enumText(0xa401, { 0: "Normal process", 1: "Custom process" }),
+    subjectDistanceRange: enumText(0xa40c, { 0: "Unknown", 1: "Macro", 2: "Close view", 3: "Distant view" }),
+    sensitivityType: enumText(0x8830, {
+      0: "Unknown", 1: "Standard output sensitivity",
+      2: "Recommended exposure index", 3: "ISO speed",
+      4: "Standard output sensitivity and recommended exposure index",
+      5: "Standard output sensitivity and ISO speed",
+      6: "Recommended exposure index and ISO speed",
+      7: "Standard output sensitivity, recommended exposure index and ISO speed"
+    }),
+    recommendedExposureIndex: formatRationalTag(0x8832),
+    standardOutputSensitivity: formatRationalTag(0x8831),
+    isoSpeed: formatRationalTag(0x8833)
+  };
+  const takenOnDetails = {
+    dateTimeOriginal: readText(0x9003),
+    subSecond: readText(0x9291),
+    offset: readText(0x9011),
+    dateTimeDigitized: readText(0x9004),
+    digitizedSubSecond: readText(0x9292),
+    digitizedOffset: readText(0x9012),
+    fileDateTime: firstIfdText(0x0132),
+    imageUniqueId: readText(0xa420)
+  };
+  const lens = {
+    make: readText(0xa433),
+    model: readText(0xa434),
+    specification: (() => {
+      const values = readValue(0xa432);
+      return Array.isArray(values) && values.length >= 4
+        ? values.map((value) => cleanNumber(value)).join("–") + " mm"
+        : null;
+    })()
+  };
+
   return {
-    cameraMake: first.get(0x010f) || null,
-    cameraModel: first.get(0x0110) || null,
-    takenOn: typeof exif.get(0x9003) === "string" ? exif.get(0x9003) : null,
-    cameraSettings: {
-      aperture: Number.isFinite(aperture) ? "f/" + cleanNumber(aperture) : null,
-      shutterSpeed: Number.isFinite(seconds) ? exposureLabel(seconds) : null,
-      focalLength: Number.isFinite(focal) ? cleanNumber(focal) + " mm" : null,
-      iso: Number.isFinite(iso) ? Math.round(iso) : null,
-    },
-    exifPresent: true,
+    cameraMake: firstIfdText(0x010f),
+    cameraModel: firstIfdText(0x0110),
+    takenOn: takenOnDetails.dateTimeOriginal,
+    takenOnDetails,
+    cameraSettings,
+    lens,
+    exifPresent: true
   };
 }
 
