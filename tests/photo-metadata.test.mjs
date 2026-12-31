@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readPhotoMetadata } from "../assets/js/photo-metadata.js";
+
+function put16(view, offset, value) { view.setUint16(offset, value, true); }
+function put32(view, offset, value) { view.setUint32(offset, value, true); }
+function rational(view, offset, numerator, denominator) {
+  put32(view, offset, numerator);
+  put32(view, offset + 4, denominator);
+}
+
+function makeJpegWithExif() {
+  // TIFF header + IFD0 (Make, Model, ExifIFD pointer) + Exif IFD.
+  const tiff = new Uint8Array(160);
+  const view = new DataView(tiff.buffer);
+  tiff.set([73, 73]); put16(view, 2, 42); put32(view, 4, 8);
+  put16(view, 8, 3);
+  const ifd0 = 10;
+  const entries = [
+    [0x010f, 2, 6, 50],
+    [0x0110, 2, 6, 56],
+    [0x8769, 4, 1, 56]
+  ];
+  for (let i = 0; i < entries.length; i++) {
+    const at = ifd0 + i * 12;
+    const [tag, type, count, value] = entries[i];
+    put16(view, at, tag); put16(view, at + 2, type); put32(view, at + 4, count);
+    put32(view, at + 8, value);
+  }
+  put32(view, 48, 0);
+  tiff.set(new TextEncoder().encode("V2109\0"), 50);
+  tiff.set(new TextEncoder().encode("Camera\0"), 56);
+  // Exif IFD is at offset 70.
+  put32(view, 42, 70);
+  put16(view, 70, 5);
+  const exifEntries = [
+    [0x9003, 2, 20, 130],
+    [0x829a, 5, 1, 136],
+    [0x829d, 5, 1, 144],
+    [0x8827, 3, 1, 100],
+    [0x920a, 5, 1, 152]
+  ];
+  for (let i = 0; i < exifEntries.length; i++) {
+    const at = 72 + i * 12;
+    const [tag, type, count, value] = exifEntries[i];
+    put16(view, at, tag); put16(view, at + 2, type); put32(view, at + 4, count);
+    if (type === 3) put16(view, at + 8, value); else put32(view, at + 8, value);
+  }
+  put32(view, 132, 0);
+  tiff.set(new TextEncoder().encode("2026:12:31 09:30:15\0"), 130);
+  rational(view, 136, 1, 100);
+  rational(view, 144, 18, 10);
+  rational(view, 152, 396, 100);
+
+  const payload = new Uint8Array(6 + tiff.length);
+  payload.set([69, 120, 105, 102, 0, 0]); payload.set(tiff, 6);
+  const segmentLength = payload.length + 2;
+  const jpeg = new Uint8Array(2 + 2 + 2 + payload.length + 2 + 7 + 2);
+  let offset = 0;
+  jpeg.set([255, 216], offset); offset += 2;
+  jpeg.set([255, 225, segmentLength >> 8, segmentLength & 255], offset); offset += 4;
+  jpeg.set(payload, offset); offset += payload.length;
+  jpeg.set([255, 192, 0, 7, 8, 15, 240, 7, 36], offset); offset += 9;
+  jpeg.set([255, 217], offset);
+  return jpeg;
+}
+
+test("reads genuine EXIF camera and capture settings from JPEG", async () => {
+  const bytes = makeJpegWithExif();
+  const file = new File([bytes], "camera.jpg", { type: "image/jpeg", lastModified: 1234 });
+  const metadata = await readPhotoMetadata(file);
+  assert.equal(metadata.kind, "image/jpeg");
+  assert.equal(metadata.cameraMake, "V2109");
+  assert.equal(metadata.cameraModel, "Camera");
+  assert.equal(metadata.takenOn, "2026:12:31 09:30:15");
+  assert.equal(metadata.cameraSettings.iso, 100);
+  assert.equal(metadata.cameraSettings.aperture, "f/1.8");
+  assert.equal(metadata.cameraSettings.shutterSpeed, "1/100 s");
+  assert.equal(metadata.cameraSettings.focalLength, "3.96 mm");
+  assert.deepEqual(metadata.dimensions, { width: 1828, height: 4080 });
+});
+
+test("does not invent camera fields when EXIF is absent", async () => {
+  const jpeg = new Uint8Array([255, 216, 255, 192, 0, 7, 8, 0, 2, 0, 3, 1, 255, 217]);
+  const file = new File([jpeg], "no-exif.jpg", { type: "image/jpeg" });
+  const metadata = await readPhotoMetadata(file);
+  assert.equal(metadata.cameraMake, null);
+  assert.equal(metadata.cameraModel, null);
+  assert.equal(metadata.takenOn, null);
+  assert.equal(metadata.cameraSettings.iso, null);
+  assert.equal(metadata.dimensions.width, 3);
+  assert.equal(metadata.dimensions.height, 2);
+});
+
+test("does not modify the source photo bytes", async () => {
+  const bytes = makeJpegWithExif();
+  const original = bytes.slice();
+  const file = new File([bytes], "unchanged.jpg", { type: "image/jpeg" });
+  await readPhotoMetadata(file);
+  assert.deepEqual(bytes, original);
+});
+
+test("rejects values that are not File or Blob objects", async () => {
+  await assert.rejects(() => readPhotoMetadata(null), TypeError);
+});
