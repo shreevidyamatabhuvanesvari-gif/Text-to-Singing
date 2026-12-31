@@ -98,6 +98,45 @@ test("does not invent camera fields when EXIF is absent", async () => {
   assert.equal(metadata.dimensions.height, 2);
 });
 
+test("exposes complete Taken on and advanced camera settings fields without fabricating values", async () => {
+  const file = new File([makeJpegWithExif()], "camera-details.jpg", {
+    type: "image/jpeg",
+    lastModified: 1234
+  });
+  const metadata = await readPhotoMetadata(file);
+  assert.deepEqual(metadata.takenOnDetails, {
+    dateTimeOriginal: "2026:12:31 09:30:15",
+    subSecond: null,
+    offset: null,
+    dateTimeDigitized: null,
+    digitizedSubSecond: null,
+    digitizedOffset: null,
+    fileDateTime: null,
+    imageUniqueId: null
+  });
+  assert.equal(metadata.lens.make, null);
+  assert.equal(metadata.lens.model, null);
+  assert.equal(metadata.cameraSettings.aperture, "f/1.8");
+  assert.equal(metadata.cameraSettings.shutterSpeed, "1/100 s");
+  assert.equal(metadata.cameraSettings.focalLength, "3.96 mm");
+  assert.equal(metadata.cameraSettings.iso, 100);
+  assert.equal(metadata.cameraSettings.flash, null);
+  assert.equal(metadata.cameraSettings.whiteBalance, null);
+  assert.equal(metadata.cameraSettings.meteringMode, null);
+});
+
+test("all camera and Taken on details stay explicitly absent when the source has no EXIF", async () => {
+  const jpeg = new Uint8Array([255, 216, 255, 192, 0, 7, 8, 0, 2, 0, 3, 1, 255, 217]);
+  const metadata = await readPhotoMetadata(new File([jpeg], "no-exif.jpg", { type: "image/jpeg" }));
+  assert.deepEqual(metadata.takenOnDetails, {
+    dateTimeOriginal: null, subSecond: null, offset: null,
+    dateTimeDigitized: null, digitizedSubSecond: null, digitizedOffset: null,
+    fileDateTime: null, imageUniqueId: null
+  });
+  assert.deepEqual(metadata.lens, { make: null, model: null, specification: null });
+  assert.deepEqual(metadata.cameraSettings, {});
+});
+
 test("does not modify the source photo bytes", async () => {
   const bytes = makeJpegWithExif();
   const original = bytes.slice();
