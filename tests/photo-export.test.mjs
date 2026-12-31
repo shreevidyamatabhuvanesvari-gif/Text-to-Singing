@@ -156,10 +156,11 @@ test("two source photos retain their own distinct camera settings", async () => 
 });
 
 test("Full HD export implementation is JPEG-only and has no PNG fallback", () => {
-  assert.match(exporterSource, /canvasToBlob\(canvas, "image\\/jpeg", 1\)/);
-  assert.match(exporterSource, /This workflow is JPEG-only/);
-  assert.doesNotMatch(exporterSource, /canvasToBlob\(canvas, "image\\/png"/);
-  assert.match(exporterSource, /-FullHD\\.jpg/);
+  assert.ok(exporterSource.includes('canvasToBlob(canvas, "image/jpeg", 1)'));
+  assert.ok(exporterSource.includes("This workflow is JPEG-only"));
+  assert.ok(!exporterSource.includes('canvasToBlob(canvas, "image/png"'));
+  assert.ok(exporterSource.includes('-FullHD.jpg'));
+  assert.ok(exporterSource.includes('type: "image/jpeg"'));
 });
 
 test("EXIF injection rejects non-JPEG and invalid dimensions", () => {
