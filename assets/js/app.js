@@ -1,4 +1,5 @@
 import { readPhotoMetadata } from "./photo-metadata.js";
+import { matchByPerceptualHash } from "./photo-original-matcher.js";
 import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101-02";
 /* QUALITY LABEL: PURE-PRODUCTION-LEVEL-5
  * Certification status: pending TypeScript source migration and test evidence.
@@ -388,16 +389,6 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
     }
   }
 
-  function hashDistance(left, right) {
-    let value = left ^ right;
-    let count = 0;
-    while (value) {
-      value &= value - 1n;
-      count += 1;
-    }
-    return count;
-  }
-
   async function matchOriginalCameraFiles() {
     if (!selectedImageFiles.length || !selectedOriginalCameraFiles.length) return;
     ui.matchCameraOriginals.disabled = true;
@@ -412,25 +403,14 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       if (!candidateRecords.length) {
         throw new Error("चुनी गई फ़ाइलों में सत्यापन योग्य Camera Model और DateTimeOriginal वाला मूल EXIF नहीं मिला।");
       }
-      const used = new Set();
-      const matches = new Map();
-      for (const telegramFile of selectedImageFiles) {
-        const sourceHash = await imageDifferenceHash(telegramFile);
-        const ranked = candidateRecords
-          .filter((candidate) => !used.has(candidate.file))
-          .map((candidate) => ({ ...candidate, distance: hashDistance(sourceHash, candidate.hash) }))
-          .sort((a, b) => a.distance - b.distance);
-        const best = ranked[0];
-        const runnerUp = ranked[1];
-        if (!best || best.distance > 10 || (runnerUp && runnerUp.distance - best.distance < 3)) {
-          throw new Error(
-            telegramFile.name + " का एकल, स्पष्ट मूल कैमरा मिलान नहीं मिला। " +
-            "ऐप किसी दूसरी फोटो को अनुमान से मूल नहीं मानेगा।"
-          );
-        }
-        used.add(best.file);
-        matches.set(telegramFile, best.file);
+      const sourceRecords = [];
+      for (const file of selectedImageFiles) {
+        sourceRecords.push({ file, hash: await imageDifferenceHash(file) });
       }
+      const matches = matchByPerceptualHash(sourceRecords, candidateRecords, {
+        maxDistance: 10,
+        minMargin: 3
+      });
       matchedCameraOriginals = matches;
       ui.cameraOriginalStatus.textContent = matches.size + " फोटो का मूल कैमरा फ़ाइल से मिलान हुआ।";
       setStatus(
@@ -496,7 +476,7 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
         }
         verified += 1;
       }
-      selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(cameraDirectory.name || "Camera") + " (पूरा डिवाइस पथ ब्राउज़र उपलब्ध नहीं कराता)";
+      selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(selectedDownloadDirectory.name || "Camera");
       setStatus(
         verified + " वास्तविक कैमरा मूल फ़ाइलें चुने गए Camera फ़ोल्डर में सेव हुईं। SHA-256 सत्यापन सफल; कुल " +
         formatFileSize(totalBytes) + "।",
@@ -517,13 +497,16 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       setStatus("पहले Internal storage > DCIM फ़ोल्डर चुनें। Full HD फोटो DCIM/Camera में ही सेव होंगी।", "error");
       return;
     }
-    const files = [...selectedImageFiles];
+    const files = selectedImageFiles.map((file) => matchedCameraOriginals.get(file) || file);
     ui.downloadFullHd.disabled = true;
     const generation = ++photoInfoGeneration;
     try {
       const exports = [];
       for (const sourceFile of files) {
         const sourceMetadata = await readPhotoMetadata(sourceFile);
+        if (!sourceMetadata.cameraModel || !sourceMetadata.takenOn || !sourceMetadata.exifPresent) {
+          throw new Error(sourceFile.name + " में वास्तविक कैमरा पहचान और Taken on उपलब्ध नहीं है। Full HD कैमरा-आधारित export के लिए मूल कैमरा फ़ाइल मिलाएँ।");
+        }
         const exportedFile = await createFullHdPhoto(sourceFile, sourceMetadata);
         const exportedMetadata = await readPhotoMetadata(exportedFile);
         const expectedLayout = sourceMetadata.dimensions
