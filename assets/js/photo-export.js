@@ -6,7 +6,6 @@
 
 const FULL_HD_PORTRAIT = Object.freeze({ width: 1080, height: 1920 });
 const FULL_HD_LANDSCAPE = Object.freeze({ width: 1920, height: 1080 });
-const MIN_MB_BYTES = 1024 * 1024;
 
 function isPositive(value) {
   return Number.isFinite(value) && value > 0;
@@ -344,37 +343,23 @@ export async function createFullHdPhoto(file, sourceMetadata, options = {}) {
     context.imageSmoothingQuality = "high";
     context.drawImage(bitmap, layout.left, layout.top, layout.drawWidth, layout.drawHeight);
 
-    let encoded = await canvasToBlob(canvas, "image/jpeg", 1);
+    // This workflow is JPEG-only. Never switch formats based on file size.
+    // Keep maximum browser JPEG quality and preserve actual source capture data
+    // in the EXIF fields that belong to the selected photo.
+    const encoded = await canvasToBlob(canvas, "image/jpeg", 1);
     if (encoded.type !== "image/jpeg") {
-      throw new Error("यह ब्राउज़र उच्च-गुणवत्ता वाला JPEG निर्यात नहीं कर पाया।");
+      throw new Error("इस ब्राउज़र में JPEG निर्यात उपलब्ध नहीं है। PNG विकल्प नहीं बनाया जाएगा।");
     }
-
-    // JPEG quality is already at its maximum. If the compressed result is
-    // still below 1 MiB, prefer lossless PNG rather than adding fake padding
-    // or noise solely to inflate the file size.
-    let outputType = "image/jpeg";
-    let outputExtension = ".jpg";
-    let encodedBytes;
-    let finalBytes;
-    if (encoded.size < MIN_MB_BYTES) {
-      const losslessPng = await canvasToBlob(canvas, "image/png");
-      if (losslessPng.type !== "image/png") {
-        throw new Error("कम आकार वाले JPEG के लिए lossless PNG निर्यात उपलब्ध नहीं है।");
-      }
-      outputType = "image/png";
-      outputExtension = ".png";
-      encodedBytes = new Uint8Array(await losslessPng.arrayBuffer());
-      finalBytes = injectPngExif(encodedBytes, sourceMetadata, exportedAt, layout.width, layout.height);
-    } else {
-      encodedBytes = new Uint8Array(await encoded.arrayBuffer());
-      finalBytes = injectCaptureExif(encodedBytes, sourceMetadata, exportedAt, layout.width, layout.height);
-    }
+    const encodedBytes = new Uint8Array(await encoded.arrayBuffer());
+    const finalBytes = injectCaptureExif(
+      encodedBytes, sourceMetadata, exportedAt, layout.width, layout.height
+    );
 
     const pad = (number) => String(number).padStart(2, "0");
     const fileName = "IMG_" + exportedAt.getFullYear() +
       pad(exportedAt.getMonth() + 1) + pad(exportedAt.getDate()) + "_" +
       pad(exportedAt.getHours()) + pad(exportedAt.getMinutes()) +
-      pad(exportedAt.getSeconds()) + "-FullHD" + outputExtension;
+      pad(exportedAt.getSeconds()) + "-FullHD.jpg";
     return new runtime.File([finalBytes], fileName, {
       type: outputType,
       lastModified: exportedAt.getTime(),
