@@ -249,6 +249,30 @@ import { readPhotoMetadata } from "./photo-metadata.js";
     return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   }
 
+  async function requireCameraOriginalMetadata(files) {
+    const inspected = [];
+    for (const file of files) {
+      const metadata = await readPhotoMetadata(file);
+      const hasCameraIdentity = Boolean(
+        metadata.exifPresent &&
+        metadata.cameraModel &&
+        metadata.takenOn &&
+        metadata.dimensions &&
+        metadata.dimensions.width > 0 &&
+        metadata.dimensions.height > 0
+      );
+      if (!hasCameraIdentity) {
+        throw new Error(
+          (file.name || "चयनित फोटो") +
+          " में मूल कैमरा पहचान (EXIF Camera Model और DateTimeOriginal) उपलब्ध नहीं है। " +
+          "इसे कैमरे की मूल फोटो के रूप में डाउनलोड नहीं किया जाएगा। कोई नकली कैमरा विवरण नहीं जोड़ा गया।"
+        );
+      }
+      inspected.push({ file, metadata });
+    }
+    return inspected;
+  }
+
   async function chooseDownloadFolder() {
     if (typeof window.showDirectoryPicker !== "function") {
       setStatus("इस ब्राउज़र में फ़ोल्डर चुनना उपलब्ध नहीं है। डाउनलोड ब्राउज़र के निर्धारित स्थान पर होगा।", "info");
@@ -273,6 +297,7 @@ import { readPhotoMetadata } from "./photo-metadata.js";
       if (files.some((file) => !Number.isSafeInteger(file.size) || file.size <= 0)) {
         throw new Error("चयनित फोटो की मूल फ़ाइल आकार-जाँच विफल हुई।");
       }
+      const cameraOriginals = await requireCameraOriginalMetadata(files);
       if (selectedDownloadDirectory) {
         const reservedNames = new Set();
         let verified = 0;
@@ -310,7 +335,7 @@ import { readPhotoMetadata } from "./photo-metadata.js";
           link.remove();
           window.setTimeout(() => URL.revokeObjectURL(url), 30000);
         }
-        setStatus(files.length + " मूल फोटो (" + formatFileSize(totalBytes) + ") Android/Chrome को भेजी गईं। कोई resize या recompression नहीं हुआ। सहेजी गई फ़ाइल का वास्तविक आकार डाउनलोड सूची में जाँचें।", "success");
+        setStatus(files.length + " कैमरा-EXIF वाली मूल फोटो (" + formatFileSize(totalBytes) + ") Android/Chrome को भेजी गईं। स्रोत फ़ाइल के bytes बिना resize या recompression दिए गए।", "success");
       }
     } catch (error) {
       setStatus("फोटो सहेजने/सत्यापित करने में त्रुटि हुई: " + (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
@@ -395,6 +420,8 @@ import { readPhotoMetadata } from "./photo-metadata.js";
     addPhotoInfoRow(details, "File Size", formatFileSize(metadata.sizeBytes));
     addPhotoInfoRow(details, "Last modified", formatInfoDate(metadata.lastModified));
     addPhotoInfoRow(details, "Kind", photoKindLabel(metadata.kind));
+    const cameraIdentity = [metadata.cameraMake, metadata.cameraModel].filter(Boolean).join(" ").trim();
+    addPhotoInfoRow(details, "Camera identity", cameraIdentity || "मूल EXIF में उपलब्ध नहीं");
     addPhotoInfoRow(details, "Location", "मूल फ़ोल्डर का पूरा पथ Android/Chrome सुरक्षा के कारण उपलब्ध नहीं कराता");
     addPhotoInfoRow(details, "Camera settings", buildCameraSettings(metadata));
     if (metadata.dimensions) {
