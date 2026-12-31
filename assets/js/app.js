@@ -217,10 +217,10 @@ import { createFullHdPhoto } from "./photo-export.js";
     ui.downloadOriginal.disabled = count === 0 || !hasCameraFolder;
     ui.downloadFullHd.disabled = count === 0 || !hasCameraFolder;
     ui.chooseFolder.disabled = !canChooseDirectory;
-    ui.chooseFolder.textContent = hasCameraFolder ? "DCIM/Camera चुना गया" : "DCIM फ़ोल्डर चुनें";
+    ui.chooseFolder.textContent = hasCameraFolder ? "DCIM/Camera चुना गया" : "DCIM/Camera फ़ोल्डर चुनें";
     ui.chooseFolder.title = canChooseDirectory
       ? "फोन का Internal storage > DCIM चुनें; ऐप Camera उप-फ़ोल्डर में सेव करेगा।"
-      : "DCIM/Camera में सीधे सेव करने के लिए समर्थित Android Chrome आवश्यक है।";
+      : "Android फ़ाइल चयन में DCIM या सीधे Camera फ़ोल्डर चुनें; write अनुमति के बाद डाउनलोड बटन सक्रिय होंगे।";
   }
 
   function safeDownloadName(name) {
@@ -281,59 +281,64 @@ import { createFullHdPhoto } from "./photo-export.js";
   }
 
   async function chooseDownloadFolder() {
-    selectedDownloadDirectory = null;
-    selectedDownloadLocationLabel = null;
-    updatePhotoActions();
     if (typeof window.showDirectoryPicker !== "function") {
       setStatus(
-        "DCIM/Camera में सेव करना इस Chrome संस्करण में उपलब्ध नहीं है। कोई फोटो Download फ़ोल्डर में चुपचाप नहीं भेजी गई। Android Chrome 132 या नया उपयोग करें।",
+        "इस Chrome में DCIM/Camera फ़ोल्डर चुनने की सुविधा उपलब्ध नहीं है। कोई फोटो डाउनलोड नहीं हुई।",
         "error"
       );
       return;
     }
     try {
-      const dcimDirectory = await window.showDirectoryPicker({
+      // Android Chrome may return either the selected DCIM directory or the
+      // Camera directory itself. Accept both valid user-selected paths.
+      const chosenDirectory = await window.showDirectoryPicker({
         id: "swar-sadhika-phone-dcim",
         mode: "readwrite"
       });
-      if (!dcimDirectory || String(dcimDirectory.name).toLowerCase() !== "dcim") {
-        throw new Error("कृपया Internal storage के अंदर मौजूद DCIM फ़ोल्डर ही चुनें।");
+      if (!chosenDirectory) throw new Error("कोई फ़ोल्डर चुना नहीं गया।");
+
+      let cameraDirectory = null;
+      const selectedName = String(chosenDirectory.name || "").toLowerCase();
+
+      if (selectedName === "camera") {
+        cameraDirectory = chosenDirectory;
+      } else if (selectedName === "dcim") {
+        cameraDirectory = await chosenDirectory.getDirectoryHandle("Camera", { create: true });
+      } else {
+        throw new Error(
+          "Android फ़ाइल चयन में Internal storage > DCIM या सीधे DCIM/Camera फ़ोल्डर चुनें। " +
+          "चुना गया फ़ोल्डर: " + (chosenDirectory.name || "अज्ञात")
+        );
       }
-      let permission = await dcimDirectory.queryPermission({ mode: "readwrite" });
+
+      let permission = await cameraDirectory.queryPermission({ mode: "readwrite" });
       if (permission !== "granted") {
-        permission = await dcimDirectory.requestPermission({ mode: "readwrite" });
+        permission = await cameraDirectory.requestPermission({ mode: "readwrite" });
       }
       if (permission !== "granted") {
-        throw new Error("DCIM फ़ोल्डर में लिखने की अनुमति नहीं मिली।");
+        throw new Error("चुने हुए Camera फ़ोल्डर में लिखने की अनुमति नहीं मिली।");
       }
-      const cameraDirectory = await dcimDirectory.getDirectoryHandle("Camera", { create: true });
-      let cameraPermission = await cameraDirectory.queryPermission({ mode: "readwrite" });
-      if (cameraPermission !== "granted") {
-        cameraPermission = await cameraDirectory.requestPermission({ mode: "readwrite" });
-      }
-      if (cameraPermission !== "granted") {
-        throw new Error("DCIM/Camera फ़ोल्डर में लिखने की अनुमति नहीं मिली।");
-      }
+
+      // Keep the previous valid destination until the new destination passes
+      // both name and write-permission checks.
       selectedDownloadDirectory = cameraDirectory;
       selectedDownloadLocationLabel = "/storage/emulated/0/DCIM/Camera/";
       updatePhotoActions();
       void refreshPhotoInfo();
       setStatus(
-        "Internal storage > DCIM/Camera चुना गया। मूल और Full HD फोटो इसी फ़ोल्डर में सेव होंगी।",
+        "Camera फ़ोल्डर की write अनुमति मिल गई। अब मूल और Full HD फोटो इसी चुने हुए फ़ोल्डर में सेव होंगी।",
         "success"
       );
     } catch (error) {
-      selectedDownloadDirectory = null;
-      selectedDownloadLocationLabel = null;
       updatePhotoActions();
       if (error && error.name === "AbortError") {
-        setStatus("DCIM फ़ोल्डर नहीं चुना गया; कोई फोटो डाउनलोड नहीं हुई।", "error");
+        setStatus("फ़ोल्डर चयन रद्द हुआ। पहले से चुना हुआ फ़ोल्डर यथावत रखा गया है।", "error");
         return;
       }
       setStatus(
-        "DCIM/Camera चुनने में त्रुटि हुई: " +
+        "DCIM/Camera चयन पूरा नहीं हुआ: " +
         (error && error.message ? error.message : "अज्ञात त्रुटि") +
-        " कोई फोटो Download में नहीं भेजी गई।",
+        " कृपया फ़ाइल चयन में DCIM या सीधे Camera फ़ोल्डर चुनें।",
         "error"
       );
     }
@@ -558,7 +563,7 @@ import { createFullHdPhoto } from "./photo-export.js";
       : selectedDownloadLocationLabel
         ? selectedDownloadLocationLabel
         : "DCIM/Camera अभी चुना नहीं गया";
-    addPhotoInfoRow(details, "Location", locationName + (file.name ? file.name : ""));
+    addPhotoInfoRow(details, "Location", locationName + (file.name ? " / " + file.name : ""));
     addPhotoInfoRow(details, "Camera settings", buildCameraSettings(metadata));
     if (metadata.dimensions) {
       addPhotoInfoRow(details, "Dimensions", metadata.dimensions.width + " × " + metadata.dimensions.height);
