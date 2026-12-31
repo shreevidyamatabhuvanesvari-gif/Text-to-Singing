@@ -512,17 +512,30 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
     }).format(value);
   }
 
-  function formatTakenOn(value, cameraModel) {
-    if (typeof value !== "string" || !/^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) {
-      return "उपलब्ध नहीं";
+  function formatExifDateTime(value, subSecond, offset) {
+    if (typeof value !== "string" || !/^\\d{4}:\\d{2}:\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(value)) {
+      return null;
     }
-    const isoLike = value.replace(/^([0-9]{4}):([0-9]{2}):([0-9]{2})/, "$1-$2-$3").replace(" ", "T");
-    const date = new Date(isoLike);
-    if (!Number.isFinite(date.getTime())) return value;
-    const formattedDate = formatInfoDate(date);
-    return cameraModel
-      ? cameraModel + " on " + formattedDate + " (मूल कैमरा कैप्चर समय)"
-      : formattedDate + " (मूल कैमरा कैप्चर समय)";
+    const datePart = value.slice(0, 10).replaceAll(":", "-");
+    const timePart = value.slice(11);
+    const fraction = typeof subSecond === "string" && /^\\d+$/.test(subSecond)
+      ? "." + subSecond
+      : "";
+    const zone = typeof offset === "string" && /^[+-]\\d{2}:?\\d{2}$/.test(offset)
+      ? (offset.includes(":") ? offset : offset.slice(0, 3) + ":" + offset.slice(3))
+      : "";
+    return datePart + " " + timePart + fraction +
+      (zone ? " UTC" + zone : " (स्थानीय कैमरा समय; UTC offset EXIF में उपलब्ध नहीं)");
+  }
+
+  function formatTakenOnDetails(details) {
+    const source = details || {};
+    return [
+      ["मूल कैप्चर तारीख/समय", formatExifDateTime(source.dateTimeOriginal, source.subSecond, source.offset)],
+      ["कैमरा द्वारा डिजिटाइज़ समय", formatExifDateTime(source.dateTimeDigitized, source.digitizedSubSecond, source.digitizedOffset)],
+      ["EXIF फ़ाइल तारीख/समय", source.fileDateTime || null],
+      ["Image Unique ID", source.imageUniqueId || null]
+    ];
   }
 
   function photoKindLabel(kind) {
@@ -550,13 +563,39 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
   }
 
   function buildCameraSettings(metadata) {
-    const parts = [];
     const settings = metadata.cameraSettings || {};
-    if (settings.aperture) parts.push(settings.aperture);
-    if (settings.shutterSpeed) parts.push(settings.shutterSpeed);
-    if (settings.focalLength) parts.push(settings.focalLength);
-    if (settings.iso !== null && settings.iso !== undefined) parts.push("ISO " + settings.iso);
-    return parts.length ? parts.join(" · ") : "इस फोटो में कैमरा सेटिंग उपलब्ध नहीं है";
+    const labels = [
+      ["Aperture", "aperture"], ["Shutter speed", "shutterSpeed"],
+      ["ISO", "iso"], ["Focal length", "focalLength"],
+      ["35mm equivalent focal length", "focalLength35mm"],
+      ["Exposure program", "exposureProgram"], ["Metering mode", "meteringMode"],
+      ["Flash", "flash"], ["Exposure bias", "exposureBias"],
+      ["Brightness", "brightness"], ["Maximum aperture", "maxAperture"],
+      ["Subject distance", "subjectDistance"], ["Light source", "lightSource"],
+      ["White balance", "whiteBalance"], ["Digital zoom", "digitalZoom"],
+      ["Scene capture type", "sceneCaptureType"], ["Gain control", "gainControl"],
+      ["Contrast", "contrast"], ["Saturation", "saturation"],
+      ["Sharpness", "sharpness"], ["Sensing method", "sensingMethod"],
+      ["Color space", "colorSpace"], ["Focal plane X resolution", "focalPlaneXResolution"],
+      ["Focal plane Y resolution", "focalPlaneYResolution"],
+      ["Focal plane resolution unit", "focalPlaneResolutionUnit"],
+      ["Exposure mode", "exposureMode"], ["Custom rendered", "customRendered"],
+      ["Subject distance range", "subjectDistanceRange"],
+      ["Sensitivity type", "sensitivityType"],
+      ["Recommended exposure index", "recommendedExposureIndex"],
+      ["Standard output sensitivity", "standardOutputSensitivity"],
+      ["ISO speed", "isoSpeed"]
+    ];
+    return labels.map(([label, key]) => [label, settings[key] ?? null]);
+  }
+
+  function buildLensDetails(metadata) {
+    const lens = metadata.lens || {};
+    return [
+      ["Lens make", lens.make || null],
+      ["Lens model", lens.model || null],
+      ["Lens specification (min/max focal length and max aperture)", lens.specification || null]
+    ];
   }
 
   function renderPhotoInfoCard(file, metadata, exportDetails = null) {
@@ -582,13 +621,23 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
         ? selectedDownloadLocationLabel
         : "DCIM/Camera अभी चुना नहीं गया";
     addPhotoInfoRow(details, "Location", locationName + (file.name ? " / " + file.name : ""));
-    addPhotoInfoRow(details, "Camera settings", buildCameraSettings(metadata));
+    addPhotoInfoRow(details, "Camera settings", "मूल फोटो के EXIF में दर्ज वास्तविक मान");
+    for (const [label, value] of buildCameraSettings(metadata)) {
+      addPhotoInfoRow(details, label, value === null ? "मूल EXIF में उपलब्ध नहीं" : String(value));
+    }
+    addPhotoInfoRow(details, "Lens details", "मूल फोटो के EXIF में दर्ज वास्तविक मान");
+    for (const [label, value] of buildLensDetails(metadata)) {
+      addPhotoInfoRow(details, label, value === null ? "मूल EXIF में उपलब्ध नहीं" : String(value));
+    }
     if (metadata.dimensions) {
       addPhotoInfoRow(details, "Dimensions", metadata.dimensions.width + " × " + metadata.dimensions.height);
     } else {
       addPhotoInfoRow(details, "Dimensions", "उपलब्ध नहीं");
     }
-    addPhotoInfoRow(details, "Taken on", formatTakenOn(metadata.takenOn, metadata.cameraModel || metadata.cameraMake));
+    addPhotoInfoRow(details, "Taken on", "मूल फोटो के EXIF में दर्ज वास्तविक समय");
+    for (const [label, value] of formatTakenOnDetails(metadata.takenOnDetails)) {
+      addPhotoInfoRow(details, label, value === null ? "मूल EXIF में उपलब्ध नहीं" : value);
+    }
     if (exportDetails && !metadata.cameraModel && !metadata.cameraMake) {
       addPhotoInfoRow(details, "Camera identity", "मूल फोटो के EXIF में उपलब्ध नहीं");
     }
