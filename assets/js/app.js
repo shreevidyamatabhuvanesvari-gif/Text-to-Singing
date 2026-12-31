@@ -22,6 +22,10 @@
   const ui = {
     sourceText: /** @type {HTMLTextAreaElement} */ (byId("sourceText")),
     mediaPicker: /** @type {HTMLInputElement} */ (byId("mediaPicker")),
+    photoActions: byId("photoActions"),
+    chooseFolder: /** @type {HTMLButtonElement} */ (byId("chooseFolder")),
+    downloadOriginal: /** @type {HTMLButtonElement} */ (byId("downloadOriginal")),
+    photoCount: byId("photoCount"),
     mediaStage: byId("mediaStage"),
     emptyState: byId("emptyState"),
     currentLine: byId("currentLine"),
@@ -55,6 +59,10 @@
 
   let selectedLanguage = "sa";
   let mediaObjectUrl = null;
+  /** @type {File[]} */
+  let selectedImageFiles = [];
+  /** @type {FileSystemDirectoryHandle | null} */
+  let selectedDownloadDirectory = null;
   /** @type {HTMLImageElement | HTMLVideoElement | null} */
   let mediaElement = null;
   /** @type {{ stop: (() => unknown) | null } | null} */
@@ -181,6 +189,70 @@
     mediaElement = media;
     ui.fileName.textContent = file.name;
     renderPreview();
+  }
+
+  function updatePhotoActions() {
+    const count = selectedImageFiles.length;
+    ui.photoActions.hidden = count === 0;
+    ui.photoCount.textContent = count ? count + " फोटो चुनी गईं" : "";
+    ui.downloadOriginal.disabled = count === 0;
+    ui.chooseFolder.disabled = typeof window.showDirectoryPicker !== "function";
+    ui.chooseFolder.title = ui.chooseFolder.disabled
+      ? "इस ब्राउज़र में फ़ोल्डर चुनने की सुविधा उपलब्ध नहीं है।"
+      : "डाउनलोड के लिए फ़ोल्डर चुनें";
+  }
+
+  function safeDownloadName(name) {
+    return String(name || "photo.jpg").replace(/[/:*?"<>|]/g, "_").replaceAll(String.fromCharCode(92), "_");
+  }
+
+  async function chooseDownloadFolder() {
+    if (typeof window.showDirectoryPicker !== "function") {
+      setStatus("इस ब्राउज़र में फ़ोल्डर चुनना उपलब्ध नहीं है। डाउनलोड ब्राउज़र के निर्धारित स्थान पर होगा।", "info");
+      return;
+    }
+    try {
+      selectedDownloadDirectory = await window.showDirectoryPicker({ mode: "readwrite" });
+      setStatus("डाउनलोड फ़ोल्डर चुना गया: " + selectedDownloadDirectory.name, "success");
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      selectedDownloadDirectory = null;
+      setStatus("फ़ोल्डर की अनुमति नहीं मिली। सामान्य डाउनलोड विकल्प उपलब्ध रहेगा।", "error");
+    }
+  }
+
+  async function downloadOriginalPhotos() {
+    if (!selectedImageFiles.length) return;
+    const files = [...selectedImageFiles];
+    ui.downloadOriginal.disabled = true;
+    try {
+      if (selectedDownloadDirectory) {
+        for (const file of files) {
+          const handle = await selectedDownloadDirectory.getFileHandle(safeDownloadName(file.name), { create: true });
+          const writable = await handle.createWritable();
+          await writable.write(file);
+          await writable.close();
+        }
+        setStatus(files.length + " मूल फोटो चुने हुए फ़ोल्डर में सहेजी गईं।", "success");
+      } else {
+        for (const file of files) {
+          const url = URL.createObjectURL(file);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = safeDownloadName(file.name);
+          link.hidden = true;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+        }
+        setStatus(files.length + " मूल फोटो डाउनलोड के लिए भेजी गईं। अंतिम फ़ोल्डर Android/Chrome नियंत्रित करेगा।", "success");
+      }
+    } catch (error) {
+      setStatus("फोटो सहेजने में त्रुटि हुई: " + (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
+    } finally {
+      ui.downloadOriginal.disabled = false;
+    }
   }
 
   function hasFullscreen() {
@@ -407,18 +479,29 @@
   ui.langSanskrit.addEventListener("click", () => selectLanguage("sa"));
   ui.langHindi.addEventListener("click", () => selectLanguage("hi"));
   ui.mediaPicker.addEventListener("change", () => {
-    const file = ui.mediaPicker.files && ui.mediaPicker.files[0];
-    if (!file) return;
-
-    if (!(file.type.startsWith("image/") || file.type.startsWith("video/"))) {
-      setStatus("कृपया मान्य फोटो या वीडियो फ़ाइल चुनें।", "error");
+    const files = Array.from(ui.mediaPicker.files || []);
+    if (!files.length) return;
+    const images = files.filter((file) => file.type.startsWith("image/"));
+    const videos = files.filter((file) => file.type.startsWith("video/"));
+    if (images.length + videos.length !== files.length || videos.length > 1 || (videos.length && files.length > 1)) {
+      setStatus("एक या अधिक फोटो अथवा केवल एक वीडियो चुनें। फोटो और वीडियो को एक साथ न चुनें।", "error");
       ui.mediaPicker.value = "";
       return;
     }
-
-    renderSelectedMedia(file);
-    setStatus("मीडिया सफलतापूर्वक चुना गया।", "success");
+    selectedImageFiles = images;
+    updatePhotoActions();
+    if (videos.length) {
+      renderSelectedMedia(videos[0]);
+      ui.fileName.textContent = videos[0].name;
+      setStatus("वीडियो सफलतापूर्वक चुना गया।", "success");
+    } else {
+      renderSelectedMedia(images[0]);
+      ui.fileName.textContent = images.length === 1 ? images[0].name : images.length + " फोटो चयनित";
+      setStatus(images.length + " फोटो चुनी गईं। डाउनलोड मूल फाइलों से होगा।", "success");
+    }
   });
+  ui.chooseFolder.addEventListener("click", chooseDownloadFolder);
+  ui.downloadOriginal.addEventListener("click", downloadOriginalPhotos);
   ui.sourceText.addEventListener("input", renderPreview);
   ui.fullScreenSing.addEventListener("click", startSinging);
   document.addEventListener("fullscreenchange", handleFullscreenChange);
@@ -459,6 +542,7 @@
   });
 
   selectLanguage("sa");
+  updatePhotoActions();
   refreshEngineStatus();
   renderPreview();
 })();
