@@ -513,15 +513,15 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
   }
 
   function formatExifDateTime(value, subSecond, offset) {
-    if (typeof value !== "string" || !/^\\d{4}:\\d{2}:\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(value)) {
+    if (typeof value !== "string" || !/^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) {
       return null;
     }
     const datePart = value.slice(0, 10).replaceAll(":", "-");
     const timePart = value.slice(11);
-    const fraction = typeof subSecond === "string" && /^\\d+$/.test(subSecond)
+    const fraction = typeof subSecond === "string" && /^\d+$/.test(subSecond)
       ? "." + subSecond
       : "";
-    const zone = typeof offset === "string" && /^[+-]\\d{2}:?\\d{2}$/.test(offset)
+    const zone = typeof offset === "string" && /^[+-]\d{2}:?\d{2}$/.test(offset)
       ? (offset.includes(":") ? offset : offset.slice(0, 3) + ":" + offset.slice(3))
       : "";
     return datePart + " " + timePart + fraction +
