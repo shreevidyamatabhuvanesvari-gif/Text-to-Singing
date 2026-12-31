@@ -46,12 +46,12 @@ function asciiBytes(value) {
   return text ? new TextEncoder().encode(text + "\0") : null;
 }
 
-function rational(numerator, denominator) {
-  if (!isPositive(numerator) || !isPositive(denominator)) return null;
-  const divisor = Math.max(1, Math.round(denominator));
-  const scaled = Math.round((numerator / denominator) * divisor);
-  if (!Number.isSafeInteger(scaled) || scaled < 1 || scaled > 0xffffffff || divisor > 0xffffffff) return null;
-  return { numerator: scaled, denominator: divisor };
+function rational(value, scale = 1000000) {
+  if (!isPositive(value) || !isPositive(scale)) return null;
+  const denominator = Math.round(scale);
+  const numerator = Math.round(value * denominator);
+  if (!Number.isSafeInteger(numerator) || numerator < 1 || numerator > 0xffffffff || denominator > 0xffffffff) return null;
+  return { numerator, denominator };
 }
 
 function parseAperture(value) {
