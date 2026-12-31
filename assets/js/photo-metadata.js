@@ -405,7 +405,7 @@ export async function readPhotoMetadata(file) {
       dateTimeDigitized: null, digitizedSubSecond: null, digitizedOffset: null,
       fileDateTime: null, imageUniqueId: null
     }),
-    cameraSettings: Object.freeze(exif ? exif.cameraSettings : {}),
+    cameraSettings: Object.freeze(exif ? exif.cameraSettings : { aperture: null, shutterSpeed: null, iso: null, focalLength: null, focalLength35mm: null, exposureProgram: null, meteringMode: null, flash: null, exposureBias: null, brightness: null, maxAperture: null, subjectDistance: null, lightSource: null, whiteBalance: null, digitalZoom: null, sceneCaptureType: null, gainControl: null, contrast: null, saturation: null, sharpness: null, sensingMethod: null, colorSpace: null, focalPlaneXResolution: null, focalPlaneYResolution: null, focalPlaneResolutionUnit: null, exposureMode: null, customRendered: null, subjectDistanceRange: null, sensitivityType: null, recommendedExposureIndex: null, standardOutputSensitivity: null, isoSpeed: null }),
     lens: Object.freeze(exif ? exif.lens : { make: null, model: null, specification: null }),
     exifPresent: Boolean(exif && exif.exifPresent),
   });
