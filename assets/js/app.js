@@ -220,6 +220,35 @@ import { readPhotoMetadata } from "./photo-metadata.js";
     return String(name || "photo.jpg").replace(/[/:*?"<>|]/g, "_").replaceAll(String.fromCharCode(92), "_");
   }
 
+  async function createUniquePhotoHandle(directory, fileName, reservedNames) {
+    const safeName = safeDownloadName(fileName);
+    const dot = safeName.lastIndexOf(".");
+    const stem = dot > 0 ? safeName.slice(0, dot) : safeName;
+    const extension = dot > 0 ? safeName.slice(dot) : "";
+    for (let suffix = 1; suffix <= 10000; suffix += 1) {
+      const candidate = suffix === 1 ? safeName : stem + " (" + suffix + ")" + extension;
+      if (reservedNames.has(candidate)) continue;
+      try {
+        await directory.getFileHandle(candidate);
+        continue;
+      } catch (error) {
+        if (!error || error.name !== "NotFoundError") throw error;
+      }
+      const handle = await directory.getFileHandle(candidate, { create: true });
+      reservedNames.add(candidate);
+      return handle;
+    }
+    throw new Error("इस नाम के लिए सुरक्षित नया फ़ाइल नाम उपलब्ध नहीं हुआ।");
+  }
+
+  async function sha256Hex(file) {
+    if (!globalThis.crypto || !globalThis.crypto.subtle) {
+      throw new Error("इस ब्राउज़र में SHA-256 जाँच उपलब्ध नहीं है।");
+    }
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
   async function chooseDownloadFolder() {
     if (typeof window.showDirectoryPicker !== "function") {
       setStatus("इस ब्राउज़र में फ़ोल्डर चुनना उपलब्ध नहीं है। डाउनलोड ब्राउज़र के निर्धारित स्थान पर होगा।", "info");
@@ -240,17 +269,38 @@ import { readPhotoMetadata } from "./photo-metadata.js";
     const files = [...selectedImageFiles];
     ui.downloadOriginal.disabled = true;
     try {
+      const totalBytes = files.reduce((total, file) => total + file.size, 0);
+      if (files.some((file) => !Number.isSafeInteger(file.size) || file.size <= 0)) {
+        throw new Error("चयनित फोटो की मूल फ़ाइल आकार-जाँच विफल हुई।");
+      }
       if (selectedDownloadDirectory) {
+        const reservedNames = new Set();
+        let verified = 0;
         for (const file of files) {
-          const handle = await selectedDownloadDirectory.getFileHandle(safeDownloadName(file.name), { create: true });
+          const sourceHash = await sha256Hex(file);
+          const handle = await createUniquePhotoHandle(selectedDownloadDirectory, file.name, reservedNames);
           const writable = await handle.createWritable();
-          await writable.write(file);
-          await writable.close();
+          try {
+            await writable.write(file);
+            await writable.close();
+          } catch (error) {
+            try { await writable.abort(); } catch (_) { /* stream may already be closed */ }
+            throw error;
+          }
+          const savedFile = await handle.getFile();
+          if (savedFile.size !== file.size || await sha256Hex(savedFile) !== sourceHash) {
+            throw new Error(file.name + " की सेव की गई कॉपी मूल फ़ाइल से byte-for-byte मेल नहीं खाती।");
+          }
+          verified += 1;
         }
-        setStatus(files.length + " मूल फोटो चुने हुए फ़ोल्डर में सहेजी गईं।", "success");
+        setStatus(verified + " मूल फोटो चुने हुए फ़ोल्डर में सहेजी गईं। फ़ाइल आकार और SHA-256 जाँच सफल; कुल मूल आकार " + formatFileSize(totalBytes) + "।", "success");
       } else {
         for (const file of files) {
-          const url = URL.createObjectURL(file);
+          const rawBlob = file.slice(0, file.size, file.type || "application/octet-stream");
+          if (rawBlob.size !== file.size) {
+            throw new Error(file.name + " के मूल bytes की आकार-जाँच विफल हुई।");
+          }
+          const url = URL.createObjectURL(rawBlob);
           const link = document.createElement("a");
           link.href = url;
           link.download = safeDownloadName(file.name);
@@ -260,10 +310,10 @@ import { readPhotoMetadata } from "./photo-metadata.js";
           link.remove();
           window.setTimeout(() => URL.revokeObjectURL(url), 30000);
         }
-        setStatus(files.length + " मूल फोटो डाउनलोड के लिए भेजी गईं। अंतिम फ़ोल्डर Android/Chrome नियंत्रित करेगा।", "success");
+        setStatus(files.length + " मूल फोटो (" + formatFileSize(totalBytes) + ") Android/Chrome को भेजी गईं। कोई resize या recompression नहीं हुआ। सहेजी गई फ़ाइल का वास्तविक आकार डाउनलोड सूची में जाँचें।", "success");
       }
     } catch (error) {
-      setStatus("फोटो सहेजने में त्रुटि हुई: " + (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
+      setStatus("फोटो सहेजने/सत्यापित करने में त्रुटि हुई: " + (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
     } finally {
       ui.downloadOriginal.disabled = false;
     }
@@ -290,13 +340,15 @@ import { readPhotoMetadata } from "./photo-metadata.js";
     }).format(value);
   }
 
-  function formatTakenOn(value) {
-    if (typeof value !== "string" || !/^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) {
+  function formatTakenOn(value, cameraModel) {
+    if (typeof value !== "string" || !/^\\d{4}:\\d{2}:\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(value)) {
       return "उपलब्ध नहीं";
     }
     const isoLike = value.replace(/^([0-9]{4}):([0-9]{2}):([0-9]{2})/, "$1-$2-$3").replace(" ", "T");
     const date = new Date(isoLike);
-    return Number.isFinite(date.getTime()) ? formatInfoDate(date) : value;
+    if (!Number.isFinite(date.getTime())) return value;
+    const formattedDate = formatInfoDate(date);
+    return cameraModel ? cameraModel + " on " + formattedDate : formattedDate;
   }
 
   function photoKindLabel(kind) {
@@ -325,8 +377,6 @@ import { readPhotoMetadata } from "./photo-metadata.js";
 
   function buildCameraSettings(metadata) {
     const parts = [];
-    const camera = [metadata.cameraMake, metadata.cameraModel].filter(Boolean).join(" ").trim();
-    if (camera) parts.push("Camera: " + camera);
     const settings = metadata.cameraSettings || {};
     if (settings.aperture) parts.push(settings.aperture);
     if (settings.shutterSpeed) parts.push(settings.shutterSpeed);
@@ -345,17 +395,14 @@ import { readPhotoMetadata } from "./photo-metadata.js";
     addPhotoInfoRow(details, "File Size", formatFileSize(metadata.sizeBytes));
     addPhotoInfoRow(details, "Last modified", formatInfoDate(metadata.lastModified));
     addPhotoInfoRow(details, "Kind", photoKindLabel(metadata.kind));
-    const location = selectedDownloadDirectory
-      ? selectedDownloadDirectory.name
-      : "Android/Chrome का डाउनलोड स्थान (ब्राउज़र नियंत्रित)";
-    addPhotoInfoRow(details, "Location", location);
+    addPhotoInfoRow(details, "Location", "मूल फ़ोल्डर का पूरा पथ Android/Chrome सुरक्षा के कारण उपलब्ध नहीं कराता");
     addPhotoInfoRow(details, "Camera settings", buildCameraSettings(metadata));
     if (metadata.dimensions) {
       addPhotoInfoRow(details, "Dimensions", metadata.dimensions.width + " × " + metadata.dimensions.height);
     } else {
       addPhotoInfoRow(details, "Dimensions", "उपलब्ध नहीं");
     }
-    addPhotoInfoRow(details, "Taken on", formatTakenOn(metadata.takenOn));
+    addPhotoInfoRow(details, "Taken on", formatTakenOn(metadata.takenOn, metadata.cameraModel || metadata.cameraMake));
     card.append(title, details);
     return card;
   }
