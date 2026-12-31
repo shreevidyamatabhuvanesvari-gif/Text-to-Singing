@@ -341,7 +341,7 @@ import { readPhotoMetadata } from "./photo-metadata.js";
   }
 
   function formatTakenOn(value, cameraModel) {
-    if (typeof value !== "string" || !/^\\d{4}:\\d{2}:\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(value)) {
+    if (typeof value !== "string" || !/^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) {
       return "उपलब्ध नहीं";
     }
     const isoLike = value.replace(/^([0-9]{4}):([0-9]{2}):([0-9]{2})/, "$1-$2-$3").replace(" ", "T");
