@@ -78,6 +78,7 @@ import { createFullHdPhoto } from "./photo-export.js";
   let selectedImageFiles = [];
   /** @type {FileSystemDirectoryHandle | null} */
   let selectedDownloadDirectory = null;
+  let selectedDownloadLocationLabel = null;
   let photoInfoGeneration = 0;
   /** @type {HTMLImageElement | HTMLVideoElement | null} */
   let mediaElement = null;
@@ -211,12 +212,15 @@ import { createFullHdPhoto } from "./photo-export.js";
     const count = selectedImageFiles.length;
     ui.photoActions.hidden = count === 0;
     ui.photoCount.textContent = count ? count + " फोटो चुनी गईं" : "";
-    ui.downloadOriginal.disabled = count === 0;
-    ui.downloadFullHd.disabled = count === 0;
-    ui.chooseFolder.disabled = typeof window.showDirectoryPicker !== "function";
-    ui.chooseFolder.title = ui.chooseFolder.disabled
-      ? "इस ब्राउज़र में फ़ोल्डर चुनने की सुविधा उपलब्ध नहीं है।"
-      : "डाउनलोड के लिए फ़ोल्डर चुनें";
+    const canChooseDirectory = typeof window.showDirectoryPicker === "function";
+    const hasCameraFolder = Boolean(selectedDownloadDirectory);
+    ui.downloadOriginal.disabled = count === 0 || !hasCameraFolder;
+    ui.downloadFullHd.disabled = count === 0 || !hasCameraFolder;
+    ui.chooseFolder.disabled = !canChooseDirectory;
+    ui.chooseFolder.textContent = hasCameraFolder ? "DCIM/Camera चुना गया" : "DCIM फ़ोल्डर चुनें";
+    ui.chooseFolder.title = canChooseDirectory
+      ? "फोन का Internal storage > DCIM चुनें; ऐप Camera उप-फ़ोल्डर में सेव करेगा।"
+      : "DCIM/Camera में सीधे सेव करने के लिए समर्थित Android Chrome आवश्यक है।";
   }
 
   function safeDownloadName(name) {
@@ -277,22 +281,70 @@ import { createFullHdPhoto } from "./photo-export.js";
   }
 
   async function chooseDownloadFolder() {
+    selectedDownloadDirectory = null;
+    selectedDownloadLocationLabel = null;
+    updatePhotoActions();
     if (typeof window.showDirectoryPicker !== "function") {
-      setStatus("इस ब्राउज़र में फ़ोल्डर चुनना उपलब्ध नहीं है। डाउनलोड ब्राउज़र के निर्धारित स्थान पर होगा।", "info");
+      setStatus(
+        "DCIM/Camera में सेव करना इस Chrome संस्करण में उपलब्ध नहीं है। कोई फोटो Download फ़ोल्डर में चुपचाप नहीं भेजी गई। Android Chrome 132 या नया उपयोग करें।",
+        "error"
+      );
       return;
     }
     try {
-      selectedDownloadDirectory = await window.showDirectoryPicker({ mode: "readwrite" });
-      setStatus("डाउनलोड फ़ोल्डर चुना गया: " + selectedDownloadDirectory.name, "success");
+      const dcimDirectory = await window.showDirectoryPicker({
+        id: "swar-sadhika-phone-dcim",
+        mode: "readwrite"
+      });
+      if (!dcimDirectory || String(dcimDirectory.name).toLowerCase() !== "dcim") {
+        throw new Error("कृपया Internal storage के अंदर मौजूद DCIM फ़ोल्डर ही चुनें।");
+      }
+      let permission = await dcimDirectory.queryPermission({ mode: "readwrite" });
+      if (permission !== "granted") {
+        permission = await dcimDirectory.requestPermission({ mode: "readwrite" });
+      }
+      if (permission !== "granted") {
+        throw new Error("DCIM फ़ोल्डर में लिखने की अनुमति नहीं मिली।");
+      }
+      const cameraDirectory = await dcimDirectory.getDirectoryHandle("Camera", { create: true });
+      let cameraPermission = await cameraDirectory.queryPermission({ mode: "readwrite" });
+      if (cameraPermission !== "granted") {
+        cameraPermission = await cameraDirectory.requestPermission({ mode: "readwrite" });
+      }
+      if (cameraPermission !== "granted") {
+        throw new Error("DCIM/Camera फ़ोल्डर में लिखने की अनुमति नहीं मिली।");
+      }
+      selectedDownloadDirectory = cameraDirectory;
+      selectedDownloadLocationLabel = "/storage/emulated/0/DCIM/Camera/";
+      updatePhotoActions();
+      void refreshPhotoInfo();
+      setStatus(
+        "Internal storage > DCIM/Camera चुना गया। मूल और Full HD फोटो इसी फ़ोल्डर में सेव होंगी।",
+        "success"
+      );
     } catch (error) {
-      if (error && error.name === "AbortError") return;
       selectedDownloadDirectory = null;
-      setStatus("फ़ोल्डर की अनुमति नहीं मिली। सामान्य डाउनलोड विकल्प उपलब्ध रहेगा।", "error");
+      selectedDownloadLocationLabel = null;
+      updatePhotoActions();
+      if (error && error.name === "AbortError") {
+        setStatus("DCIM फ़ोल्डर नहीं चुना गया; कोई फोटो डाउनलोड नहीं हुई।", "error");
+        return;
+      }
+      setStatus(
+        "DCIM/Camera चुनने में त्रुटि हुई: " +
+        (error && error.message ? error.message : "अज्ञात त्रुटि") +
+        " कोई फोटो Download में नहीं भेजी गई।",
+        "error"
+      );
     }
   }
 
   async function downloadOriginalPhotos() {
     if (!selectedImageFiles.length) return;
+    if (!selectedDownloadDirectory) {
+      setStatus("पहले Internal storage > DCIM फ़ोल्डर चुनें। मूल फोटो सीधे DCIM/Camera में सेव होंगी।", "error");
+      return;
+    }
     const files = [...selectedImageFiles];
     ui.downloadOriginal.disabled = true;
     try {
@@ -300,45 +352,35 @@ import { createFullHdPhoto } from "./photo-export.js";
       if (files.some((file) => !Number.isSafeInteger(file.size) || file.size <= 0)) {
         throw new Error("चयनित फोटो की मूल फ़ाइल आकार-जाँच विफल हुई।");
       }
-      if (selectedDownloadDirectory) {
-        const reservedNames = new Set();
-        let verified = 0;
-        for (const file of files) {
-          const sourceHash = await sha256Hex(file);
-          const handle = await createUniquePhotoHandle(selectedDownloadDirectory, file.name, reservedNames);
-          const writable = await handle.createWritable();
-          try {
-            await writable.write(file);
-            await writable.close();
-          } catch (error) {
-            try { await writable.abort(); } catch (_) { /* stream may already be closed */ }
-            throw error;
-          }
-          const savedFile = await handle.getFile();
-          if (savedFile.size !== file.size || await sha256Hex(savedFile) !== sourceHash) {
-            throw new Error(file.name + " की सेव की गई कॉपी मूल फ़ाइल से byte-for-byte मेल नहीं खाती।");
-          }
-          verified += 1;
+      const reservedNames = new Set();
+      let verified = 0;
+      for (const file of files) {
+        const sourceHash = await sha256Hex(file);
+        const handle = await createUniquePhotoHandle(selectedDownloadDirectory, file.name, reservedNames);
+        const writable = await handle.createWritable();
+        try {
+          await writable.write(file);
+          await writable.close();
+        } catch (error) {
+          try { await writable.abort(); } catch (_) { /* stream may already be closed */ }
+          throw error;
         }
-        setStatus(verified + " मूल फोटो चुने हुए फ़ोल्डर में सहेजी गईं। SHA-256 सत्यापन सफल; कुल " + formatFileSize(totalBytes) + "।", "success");
-      } else {
-        for (const file of files) {
-          const rawBlob = file.slice(0, file.size, file.type || "application/octet-stream");
-          if (rawBlob.size !== file.size) throw new Error(file.name + " के मूल bytes की आकार-जाँच विफल हुई।");
-          const url = URL.createObjectURL(rawBlob);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = safeDownloadName(file.name);
-          link.hidden = true;
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+        const savedFile = await handle.getFile();
+        if (savedFile.size !== file.size || await sha256Hex(savedFile) !== sourceHash) {
+          throw new Error(file.name + " की सेव की गई कॉपी मूल फ़ाइल से byte-for-byte मेल नहीं खाती।");
         }
-        setStatus(files.length + " मूल फोटो (" + formatFileSize(totalBytes) + ") डाउनलोड के लिए भेजी गईं।", "success");
+        verified += 1;
       }
+      selectedDownloadLocationLabel = "/storage/emulated/0/DCIM/Camera/";
+      setStatus(
+        verified + " मूल फोटो DCIM/Camera में सेव हुईं। SHA-256 सत्यापन सफल; कुल " +
+        formatFileSize(totalBytes) + "।",
+        "success"
+      );
+      void refreshPhotoInfo();
     } catch (error) {
-      setStatus("मूल फोटो सहेजने/सत्यापित करने में त्रुटि हुई: " + (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
+      setStatus("मूल फोटो DCIM/Camera में सहेजने/सत्यापित करने में त्रुटि हुई: " +
+        (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
     } finally {
       ui.downloadOriginal.disabled = false;
     }
@@ -346,6 +388,10 @@ import { createFullHdPhoto } from "./photo-export.js";
 
   async function downloadFullHdPhotos() {
     if (!selectedImageFiles.length) return;
+    if (!selectedDownloadDirectory) {
+      setStatus("पहले Internal storage > DCIM फ़ोल्डर चुनें। Full HD फोटो DCIM/Camera में ही सेव होंगी।", "error");
+      return;
+    }
     const files = [...selectedImageFiles];
     ui.downloadFullHd.disabled = true;
     const generation = ++photoInfoGeneration;
@@ -368,7 +414,7 @@ import { createFullHdPhoto } from "./photo-export.js";
         exports.push({ sourceFile, sourceMetadata, exportedFile, exportedMetadata });
       }
 
-      if (selectedDownloadDirectory) {
+      {
         const reservedNames = new Set();
         for (const item of exports) {
           const handle = await createUniquePhotoHandle(
@@ -389,18 +435,7 @@ import { createFullHdPhoto } from "./photo-export.js";
           }
           item.savedFile = savedFile;
         }
-      } else {
-        for (const item of exports) {
-          const url = URL.createObjectURL(item.exportedFile);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = safeDownloadName(item.exportedFile.name);
-          link.hidden = true;
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-        }
+        selectedDownloadLocationLabel = "/storage/emulated/0/DCIM/Camera/";
       }
 
       if (generation === photoInfoGeneration) {
@@ -414,7 +449,8 @@ import { createFullHdPhoto } from "./photo-export.js";
               sourceName: item.sourceFile.name,
               sourceMetadata: item.sourceMetadata,
               exportLabel: "Full HD निर्यात",
-              exportSize: item.exportedMetadata.sizeBytes
+              exportSize: item.exportedMetadata.sizeBytes,
+              location: selectedDownloadLocationLabel
             }
           ));
         }
@@ -517,7 +553,12 @@ import { createFullHdPhoto } from "./photo-export.js";
     addPhotoInfoRow(details, "Kind", photoKindLabel(metadata.kind));
     const cameraIdentity = [metadata.cameraMake, metadata.cameraModel].filter(Boolean).join(" ").trim();
     addPhotoInfoRow(details, "Camera identity", cameraIdentity || "मूल EXIF में उपलब्ध नहीं");
-    addPhotoInfoRow(details, "Location", "मूल फ़ोल्डर का पूरा पथ Android/Chrome सुरक्षा के कारण उपलब्ध नहीं कराता");
+    const locationName = exportDetails && exportDetails.location
+      ? exportDetails.location
+      : selectedDownloadLocationLabel
+        ? selectedDownloadLocationLabel
+        : "DCIM/Camera अभी चुना नहीं गया";
+    addPhotoInfoRow(details, "Location", locationName + (file.name ? file.name : ""));
     addPhotoInfoRow(details, "Camera settings", buildCameraSettings(metadata));
     if (metadata.dimensions) {
       addPhotoInfoRow(details, "Dimensions", metadata.dimensions.width + " × " + metadata.dimensions.height);
