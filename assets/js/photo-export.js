@@ -1,0 +1,284 @@
+/* PURE-PRODUCTION-LEVEL-5
+ * Full-HD photo export. Source capture metadata is carried forward as source
+ * information and the exported file is explicitly identified as processed.
+ * This module never creates or claims a camera signature / Content Credential.
+ */
+
+const FULL_HD_PORTRAIT = Object.freeze({ width: 1080, height: 1920 });
+const FULL_HD_LANDSCAPE = Object.freeze({ width: 1920, height: 1080 });
+const MIN_MB_BYTES = 1024 * 1024;
+
+function isPositive(value) {
+  return Number.isFinite(value) && value > 0;
+}
+
+/**
+ * Return a 9:16 or 16:9 Full-HD canvas and a contain-fit image rectangle.
+ * The complete source frame remains visible; no crop or stretch is applied.
+ */
+export function getFullHdLayout(sourceWidth, sourceHeight) {
+  if (!isPositive(sourceWidth) || !isPositive(sourceHeight)) {
+    throw new TypeError("Source image dimensions must be positive finite numbers.");
+  }
+  const target = sourceWidth >= sourceHeight ? FULL_HD_LANDSCAPE : FULL_HD_PORTRAIT;
+  const scale = Math.min(target.width / sourceWidth, target.height / sourceHeight);
+  const drawWidth = Math.max(1, Math.round(sourceWidth * scale));
+  const drawHeight = Math.max(1, Math.round(sourceHeight * scale));
+  return Object.freeze({
+    width: target.width,
+    height: target.height,
+    drawWidth,
+    drawHeight,
+    left: Math.floor((target.width - drawWidth) / 2),
+    top: Math.floor((target.height - drawHeight) / 2),
+  });
+}
+
+function safeAscii(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || /[^\x20-\x7e]/.test(trimmed)) return null;
+  return trimmed;
+}
+
+function asciiBytes(value) {
+  const text = safeAscii(value);
+  return text ? new TextEncoder().encode(text + "\0") : null;
+}
+
+function rational(numerator, denominator) {
+  if (!isPositive(numerator) || !isPositive(denominator)) return null;
+  const divisor = Math.max(1, Math.round(denominator));
+  const scaled = Math.round((numerator / denominator) * divisor);
+  if (!Number.isSafeInteger(scaled) || scaled < 1 || scaled > 0xffffffff || divisor > 0xffffffff) return null;
+  return { numerator: scaled, denominator: divisor };
+}
+
+function parseAperture(value) {
+  const match = typeof value === "string" && value.match(/^f\/([0-9]+(?:\.[0-9]+)?)$/i);
+  return match ? rational(Number(match[1]), 1000) : null;
+}
+
+function parseExposure(value) {
+  if (typeof value !== "string") return null;
+  const reciprocal = value.match(/^1\/([0-9]+)(?:\s*s)?$/i);
+  if (reciprocal) return { numerator: 1, denominator: Number(reciprocal[1]) };
+  const decimal = value.match(/^([0-9]+(?:\.[0-9]+)?)\s*s$/i);
+  return decimal ? rational(Number(decimal[1]), 1000000) : null;
+}
+
+function parseFocalLength(value) {
+  if (typeof value !== "string") return null;
+  const match = value.match(/^([0-9]+(?:\.[0-9]+)?)\s*mm$/i);
+  return match ? rational(Number(match[1]), 1000) : null;
+}
+
+function exifEntries(sourceMetadata, exportedAt, width, height) {
+  const entries = [];
+  const make = asciiBytes(sourceMetadata && sourceMetadata.cameraMake);
+  const model = asciiBytes(sourceMetadata && sourceMetadata.cameraModel);
+  const originalDate = asciiBytes(sourceMetadata && sourceMetadata.takenOn);
+  const currentDate = asciiBytes(formatExifDate(exportedAt));
+  const software = asciiBytes("Swar-Sadhika Full HD Export");
+
+  if (make) entries.push({ tag: 0x010f, type: 2, count: make.length, data: make });
+  if (model) entries.push({ tag: 0x0110, type: 2, count: model.length, data: model });
+  entries.push({ tag: 0x0131, type: 2, count: software.length, data: software });
+  entries.push({ tag: 0x0132, type: 2, count: currentDate.length, data: currentDate });
+  entries.push({ tag: 0x0112, type: 3, count: 1, value: 1 });
+  entries.push({ tag: 0x8769, type: 4, count: 1, value: 0, pointer: true });
+
+  const captureEntries = [];
+  if (originalDate && /^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}\0$/.test(new TextDecoder().decode(originalDate))) {
+    captureEntries.push({ tag: 0x9003, type: 2, count: originalDate.length, data: originalDate });
+  }
+  const settings = sourceMetadata && sourceMetadata.cameraSettings ? sourceMetadata.cameraSettings : {};
+  const exposure = parseExposure(settings.shutterSpeed);
+  const aperture = parseAperture(settings.aperture);
+  const focal = parseFocalLength(settings.focalLength);
+  const iso = Number(settings.iso);
+
+  if (exposure) captureEntries.push({ tag: 0x829a, type: 5, count: 1, rational: exposure });
+  if (aperture) captureEntries.push({ tag: 0x829d, type: 5, count: 1, rational: aperture });
+  if (Number.isInteger(iso) && iso > 0 && iso <= 65535) captureEntries.push({ tag: 0x8827, type: 3, count: 1, value: iso });
+  if (focal) captureEntries.push({ tag: 0x920a, type: 5, count: 1, rational: focal });
+  captureEntries.push({ tag: 0xa002, type: 4, count: 1, value: width });
+  captureEntries.push({ tag: 0xa003, type: 4, count: 1, value: height });
+  return { ifd0: entries, exif: captureEntries };
+}
+
+function formatExifDate(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new TypeError("Export timestamp must be a valid date.");
+  const pad = (number) => String(number).padStart(2, "0");
+  return date.getFullYear() + ":" + pad(date.getMonth() + 1) + ":" + pad(date.getDate()) +
+    " " + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds());
+}
+
+function writeU16(view, offset, value) {
+  view.setUint16(offset, value, true);
+}
+
+function writeU32(view, offset, value) {
+  view.setUint32(offset, value, true);
+}
+
+function buildTiff(sourceMetadata, exportedAt, width, height) {
+  const groups = exifEntries(sourceMetadata || {}, exportedAt, width, height);
+  const ifd0Offset = 8;
+  const ifd0Length = 2 + groups.ifd0.length * 12 + 4;
+  const exifOffset = ifd0Offset + ifd0Length;
+  const exifLength = 2 + groups.exif.length * 12 + 4;
+  let dataOffset = exifOffset + exifLength;
+
+  const prepare = (entries) => entries.map((entry) => {
+    if (entry.pointer) return { ...entry, value: exifOffset };
+    if (entry.data && entry.data.length > 4) {
+      const result = { ...entry, dataOffset };
+      dataOffset += entry.data.length;
+      return result;
+    }
+    if (entry.rational) {
+      const result = { ...entry, dataOffset };
+      dataOffset += 8;
+      return result;
+    }
+    return entry;
+  });
+
+  const ifd0 = prepare(groups.ifd0);
+  const exif = prepare(groups.exif);
+  const bytes = new Uint8Array(dataOffset);
+  const view = new DataView(bytes.buffer);
+  bytes.set([73, 73], 0);
+  writeU16(view, 2, 42);
+  writeU32(view, 4, ifd0Offset);
+
+  const writeIfd = (entries, offset) => {
+    writeU16(view, offset, entries.length);
+    entries.forEach((entry, index) => {
+      const at = offset + 2 + index * 12;
+      writeU16(view, at, entry.tag);
+      writeU16(view, at + 2, entry.type);
+      writeU32(view, at + 4, entry.count);
+      if (entry.data) {
+        if (entry.data.length <= 4) bytes.set(entry.data, at + 8);
+        else {
+          writeU32(view, at + 8, entry.dataOffset);
+          bytes.set(entry.data, entry.dataOffset);
+        }
+      } else if (entry.rational) {
+        writeU32(view, at + 8, entry.dataOffset);
+        writeU32(view, entry.dataOffset, entry.rational.numerator);
+        writeU32(view, entry.dataOffset + 4, entry.rational.denominator);
+      } else if (entry.type === 3) {
+        writeU16(view, at + 8, entry.value);
+      } else {
+        writeU32(view, at + 8, entry.value);
+      }
+    });
+    writeU32(view, offset + 2 + entries.length * 12, 0);
+  };
+
+  writeIfd(ifd0, ifd0Offset);
+  writeIfd(exif, exifOffset);
+  return bytes;
+}
+
+/**
+ * Add a truthful EXIF block to a newly rendered JPEG.
+ * Camera/capture values come only from the source file's parsed EXIF.
+ * Software and DateTime explicitly describe the Full-HD export operation.
+ */
+export function injectCaptureExif(jpegBytes, sourceMetadata, exportedAt = new Date(), width = 1080, height = 1920) {
+  const input = jpegBytes instanceof Uint8Array ? jpegBytes : new Uint8Array(jpegBytes);
+  if (input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8) {
+    throw new TypeError("Full-HD export encoder did not return a JPEG file.");
+  }
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+    throw new TypeError("Export dimensions are invalid.");
+  }
+  const tiff = buildTiff(sourceMetadata, exportedAt, width, height);
+  const payload = new Uint8Array(6 + tiff.length);
+  payload.set([69, 120, 105, 102, 0, 0], 0);
+  payload.set(tiff, 6);
+  const segmentLength = payload.length + 2;
+  if (segmentLength > 65535) throw new RangeError("EXIF data is too large for a JPEG APP1 segment.");
+  const output = new Uint8Array(input.length + payload.length + 6);
+  output.set([0xff, 0xd8, 0xff, 0xe1, (segmentLength >> 8) & 0xff, segmentLength & 0xff], 0);
+  output.set(payload, 6);
+  output.set(input.subarray(2), 6 + payload.length);
+  return output;
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise((resolve, reject) => {
+    try {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          reject(new Error("Full-HD image encoding returned an empty file."));
+          return;
+        }
+        resolve(blob);
+      }, type, quality);
+    } catch (error) {
+      reject(error);
+    }
+  });
+}
+
+/**
+ * Create a 1080x1920 portrait or 1920x1080 landscape JPEG.
+ * The complete source image is contain-fitted (never cropped or stretched).
+ */
+export async function createFullHdPhoto(file, sourceMetadata, options = {}) {
+  if (!file || typeof file.arrayBuffer !== "function" || !Number.isFinite(file.size)) {
+    throw new TypeError("A valid browser File or Blob is required.");
+  }
+  const runtime = options.runtime || globalThis;
+  if (typeof runtime.createImageBitmap !== "function" || !runtime.document ||
+      typeof runtime.document.createElement !== "function" || typeof runtime.File !== "function") {
+    throw new Error("इस ब्राउज़र में Full-HD फोटो निर्यात के लिए आवश्यक Image/Canvas सुविधाएँ उपलब्ध नहीं हैं।");
+  }
+
+  const exportedAt = options.exportedAt instanceof Date ? options.exportedAt : new Date();
+  const bitmap = await runtime.createImageBitmap(file, { imageOrientation: "from-image" });
+  let canvas;
+  try {
+    const layout = getFullHdLayout(bitmap.width, bitmap.height);
+    canvas = runtime.document.createElement("canvas");
+    canvas.width = layout.width;
+    canvas.height = layout.height;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) throw new Error("Full-HD Canvas context उपलब्ध नहीं है।");
+    context.fillStyle = "#000000";
+    context.fillRect(0, 0, layout.width, layout.height);
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(bitmap, layout.left, layout.top, layout.drawWidth, layout.drawHeight);
+
+    let encoded = await canvasToBlob(canvas, "image/jpeg", 0.99);
+    if (encoded.type !== "image/jpeg") {
+      throw new Error("यह ब्राउज़र उच्च-गुणवत्ता वाला JPEG निर्यात नहीं कर पाया।");
+    }
+    if (encoded.size < MIN_MB_BYTES) {
+      const maximumQuality = await canvasToBlob(canvas, "image/jpeg", 1);
+      if (maximumQuality.type === "image/jpeg" && maximumQuality.size > encoded.size) encoded = maximumQuality;
+    }
+
+    const encodedBytes = new Uint8Array(await encoded.arrayBuffer());
+    const finalBytes = injectCaptureExif(encodedBytes, sourceMetadata, exportedAt, layout.width, layout.height);
+    const baseName = String(file.name || "photo").replace(/\.[^.]+$/, "") || "photo";
+    const fileName = baseName + "-FullHD.jpg";
+    return new runtime.File([finalBytes], fileName, {
+      type: "image/jpeg",
+      lastModified: exportedAt.getTime(),
+    });
+  } finally {
+    if (bitmap && typeof bitmap.close === "function") bitmap.close();
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+}
