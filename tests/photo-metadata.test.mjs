@@ -1,3 +1,6 @@
+/* PURE-PRODUCTION-LEVEL-5
+ * Deterministic regression tests for truthful, read-only photo metadata parsing.
+ */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
