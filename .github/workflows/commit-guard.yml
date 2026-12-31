@@ -28,6 +28,9 @@ jobs:
       - name: Test the commit guard
         run: node --test tests/commit-guard.test.mjs
 
+      - name: Run photo metadata regression tests
+        run: node --test tests/photo-metadata.test.mjs
+
       - name: Validate every commit against both policy documents
         shell: bash
         env:
