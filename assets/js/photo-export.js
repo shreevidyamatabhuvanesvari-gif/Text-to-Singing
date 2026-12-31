@@ -12,24 +12,30 @@ function isPositive(value) {
 }
 
 /**
- * Return a 9:16 or 16:9 Full-HD canvas and a contain-fit image rectangle.
- * The complete source frame remains visible; no crop or stretch is applied.
+ * Return a Full-HD minimum canvas while preserving larger camera-native pixels.
+ * Inputs already at/above Full HD are exported at their native dimensions;
+ * smaller inputs are upscaled to the portrait or landscape Full-HD target.
+ * The complete source frame remains visible without crop or stretch.
  */
 export function getFullHdLayout(sourceWidth, sourceHeight) {
   if (!isPositive(sourceWidth) || !isPositive(sourceHeight)) {
     throw new TypeError("Source image dimensions must be positive finite numbers.");
   }
-  const target = sourceWidth >= sourceHeight ? FULL_HD_LANDSCAPE : FULL_HD_PORTRAIT;
-  const scale = Math.min(target.width / sourceWidth, target.height / sourceHeight);
+  const fullHd = sourceWidth >= sourceHeight ? FULL_HD_LANDSCAPE : FULL_HD_PORTRAIT;
+  const preserveNativeResolution =
+    sourceWidth >= fullHd.width || sourceHeight >= fullHd.height;
+  const width = preserveNativeResolution ? Math.round(sourceWidth) : fullHd.width;
+  const height = preserveNativeResolution ? Math.round(sourceHeight) : fullHd.height;
+  const scale = Math.min(width / sourceWidth, height / sourceHeight);
   const drawWidth = Math.max(1, Math.round(sourceWidth * scale));
   const drawHeight = Math.max(1, Math.round(sourceHeight * scale));
   return Object.freeze({
-    width: target.width,
-    height: target.height,
+    width,
+    height,
     drawWidth,
     drawHeight,
-    left: Math.floor((target.width - drawWidth) / 2),
-    top: Math.floor((target.height - drawHeight) / 2),
+    left: Math.floor((width - drawWidth) / 2),
+    top: Math.floor((height - drawHeight) / 2),
   });
 }
 
@@ -85,6 +91,10 @@ function exifEntries(sourceMetadata, exportedAt, width, height) {
   const sourceComment = sourceCommentText
     ? new Uint8Array([65, 83, 67, 73, 73, 0, 0, 0, ...sourceCommentText])
     : null;
+  // Baseline EXIF compatibility fields used by common Android metadata readers.
+  const exifVersion = new Uint8Array([48, 50, 51, 50]); // "0232"
+  const componentsConfiguration = new Uint8Array([1, 2, 3, 0]); // Y, Cb, Cr
+  const flashpixVersion = new Uint8Array([48, 49, 48, 48]); // "0100"
 
   if (make) entries.push({ tag: 0x010f, type: 2, count: make.length, data: make });
   if (model) entries.push({ tag: 0x0110, type: 2, count: model.length, data: model });
@@ -94,8 +104,12 @@ function exifEntries(sourceMetadata, exportedAt, width, height) {
   entries.push({ tag: 0x8769, type: 4, count: 1, value: 0, pointer: true });
 
   const captureEntries = [];
+  captureEntries.push({ tag: 0x9000, type: 7, count: exifVersion.length, data: exifVersion });
   captureEntries.push({ tag: 0x9003, type: 2, count: exportDate.length, data: exportDate });
   captureEntries.push({ tag: 0x9004, type: 2, count: exportDate.length, data: exportDate });
+  captureEntries.push({ tag: 0x9101, type: 7, count: componentsConfiguration.length, data: componentsConfiguration });
+  captureEntries.push({ tag: 0xa000, type: 7, count: flashpixVersion.length, data: flashpixVersion });
+  captureEntries.push({ tag: 0xa001, type: 3, count: 1, value: 1 }); // sRGB
   if (sourceComment) captureEntries.push({ tag: 0x9286, type: 7, count: sourceComment.length, data: sourceComment });
   const settings = sourceMetadata && sourceMetadata.cameraSettings ? sourceMetadata.cameraSettings : {};
   const exposure = parseExposure(settings.shutterSpeed);
@@ -314,8 +328,8 @@ function canvasToBlob(canvas, type, quality) {
 }
 
 /**
- * Create a 1080x1920 portrait or 1920x1080 landscape JPEG.
- * The complete source image is contain-fitted (never cropped or stretched).
+ * Create a JPEG that is at least Full HD and preserves larger camera-native
+ * source dimensions. The complete source is contain-fitted without cropping.
  */
 export async function createFullHdPhoto(file, sourceMetadata, options = {}) {
   if (!file || typeof file.arrayBuffer !== "function" || !Number.isFinite(file.size)) {
