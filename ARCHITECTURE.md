@@ -358,3 +358,48 @@ This amendment updates the architecture and instructions only. It does not imple
 Do not mark a stage complete without its evidence. The one-click target is not accepted until real Android Chrome output is heard and the MP3 produced from that same PCM stream is independently verified.
 
 **Governance:** `AGENT.md` is an approved binding instruction file and must be kept consistent with this document. No planned file is considered implemented merely because it appears in this tree.
+
+## 13. Original photo, gallery batch and download-location architecture
+
+### 13.1 Gallery input and identity
+
+The editor must accept one or more image files from the Android gallery. Preserve the existing single-video workflow; reject mixed image/video batches clearly until an explicit mixed-media contract exists. Each selected image has its own `File` object, filename, MIME type and object URL. Never share metadata between images.
+
+### 13.2 Two distinct output paths
+
+**Original photo download** must use the exact selected browser `File` bytes. It must not use Canvas, resizing, cropping, recompression, re-encoding or a preview image. This is the path used when the user wants camera EXIF preserved.
+
+**Edited/composited Reel output** is a separate future path. It may have different dimensions, encoding and file size. It must not be represented as the untouched camera original or be assigned camera capture values that were not actually recorded.
+
+### 13.3 Save location
+
+Add a user-activated folder-selection control. Feature-detect the File System Access directory picker in a secure context, request permission from the user gesture, and write the original bytes only after permission is granted. If the API is absent or permission is denied, fall back to a standard browser download and explain that Android/Chrome chooses the final download destination. A web page must not claim it can directly write to `/DCIM/Camera/` or read an absolute filesystem path unless the browser explicitly provides that capability.
+
+### 13.4 File Info presentation
+
+The visible File Info must be limited to:
+- Last modified
+- Kind
+- Location
+- Camera settings
+- Dimensions
+- Taken on
+- genuine camera identification when present in the original
+
+Do not add a visible Source field or Software field. Do not print a Swar-Sadhika logo/name/watermark onto the photo. “Location” means the actual chosen save location or browser-reported destination; do not confuse it with GPS coordinates. Do not claim the app controls Android's filesystem Last modified timestamp.
+
+### 13.5 Metadata integrity
+
+Preserve genuine EXIF/XMP/IPTC fields on an unchanged original download. Report file kind, byte size and dimensions from the actual saved file. Never fabricate camera make/model (including V2109), lens, aperture, shutter speed, ISO, GPS, camera folder path or DateTimeOriginal. If a source field is missing, leave it absent. Do not substitute app export time for original capture time. Never remove provenance/authenticity data to influence social-platform AI labeling.
+
+### 13.6 Verification gates
+
+- Select at least two source JPEGs with different camera metadata (for example ISO 107 and ISO 100).
+- Compare the source and downloaded bytes with cryptographic hashes.
+- Inspect the downloaded EXIF and confirm each photo retains only its own exact metadata.
+- Include a source image without EXIF and verify no camera data is invented.
+- Verify multiple image selection, independent downloads, duplicate filenames, unsupported media, permission denial, directory-picker fallback and no-watermark/no-Source/no-Software presentation.
+- Run the tests on Android Chrome. Optional browser APIs must be feature-detected; a desktop test is not Android certification.
+
+A passing preview test does not prove EXIF preservation. Only hash comparison and post-download metadata inspection on the target device can certify the original-file path.
+
