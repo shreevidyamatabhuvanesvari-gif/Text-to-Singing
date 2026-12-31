@@ -84,8 +84,16 @@ function exifEntries(sourceMetadata, exportedAt, width, height) {
   const model = asciiBytes(sourceMetadata && sourceMetadata.cameraModel);
   const sourceCaptureDate = asciiBytes(sourceMetadata && sourceMetadata.takenOn);
   const exportDate = asciiBytes(formatExifDate(exportedAt));
-  // EXIF DateTimeOriginal/DateTimeDigitized must describe capture time,
-  // not the later Full-HD export time. Fall back only when source EXIF is absent.
+  const captureDetails = sourceMetadata && sourceMetadata.takenOnDetails
+    ? sourceMetadata.takenOnDetails
+    : {};
+  const sourceSubSecond = asciiBytes(captureDetails.subSecond);
+  const sourceOffset = asciiBytes(captureDetails.offset);
+  const sourceDigitizedDate = asciiBytes(captureDetails.dateTimeDigitized);
+  const sourceDigitizedSubSecond = asciiBytes(captureDetails.digitizedSubSecond);
+  const sourceDigitizedOffset = asciiBytes(captureDetails.digitizedOffset);
+  const sourceImageUniqueId = asciiBytes(captureDetails.imageUniqueId);
+  // Capture timestamps and offsets are copied only from the selected source EXIF.
   const software = asciiBytes("Swar-Sadhika Full HD Export");
   const sourceCommentText = sourceCaptureDate
     ? asciiBytes("Source capture: " + sourceMetadata.takenOn)
@@ -108,8 +116,14 @@ function exifEntries(sourceMetadata, exportedAt, width, height) {
   const captureEntries = [];
   captureEntries.push({ tag: 0x9000, type: 7, count: exifVersion.length, data: exifVersion });
   const originalCaptureDate = sourceCaptureDate || exportDate;
+  const digitizedCaptureDate = sourceDigitizedDate || originalCaptureDate;
   captureEntries.push({ tag: 0x9003, type: 2, count: originalCaptureDate.length, data: originalCaptureDate });
-  captureEntries.push({ tag: 0x9004, type: 2, count: originalCaptureDate.length, data: originalCaptureDate });
+  captureEntries.push({ tag: 0x9004, type: 2, count: digitizedCaptureDate.length, data: digitizedCaptureDate });
+  if (sourceOffset) captureEntries.push({ tag: 0x9011, type: 2, count: sourceOffset.length, data: sourceOffset });
+  if (sourceDigitizedOffset) captureEntries.push({ tag: 0x9012, type: 2, count: sourceDigitizedOffset.length, data: sourceDigitizedOffset });
+  if (sourceSubSecond) captureEntries.push({ tag: 0x9291, type: 2, count: sourceSubSecond.length, data: sourceSubSecond });
+  if (sourceDigitizedSubSecond) captureEntries.push({ tag: 0x9292, type: 2, count: sourceDigitizedSubSecond.length, data: sourceDigitizedSubSecond });
+  if (sourceImageUniqueId) captureEntries.push({ tag: 0xa420, type: 2, count: sourceImageUniqueId.length, data: sourceImageUniqueId });
   captureEntries.push({ tag: 0x9101, type: 7, count: componentsConfiguration.length, data: componentsConfiguration });
   captureEntries.push({ tag: 0xa000, type: 7, count: flashpixVersion.length, data: flashpixVersion });
   captureEntries.push({ tag: 0xa001, type: 3, count: 1, value: 1 }); // sRGB
