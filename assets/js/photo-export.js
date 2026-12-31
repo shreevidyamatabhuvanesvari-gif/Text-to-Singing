@@ -77,21 +77,27 @@ function exifEntries(sourceMetadata, exportedAt, width, height) {
   const entries = [];
   const make = asciiBytes(sourceMetadata && sourceMetadata.cameraMake);
   const model = asciiBytes(sourceMetadata && sourceMetadata.cameraModel);
-  const originalDate = asciiBytes(sourceMetadata && sourceMetadata.takenOn);
-  const currentDate = asciiBytes(formatExifDate(exportedAt));
+  const sourceCaptureDate = asciiBytes(sourceMetadata && sourceMetadata.takenOn);
+  const exportDate = asciiBytes(formatExifDate(exportedAt));
   const software = asciiBytes("Swar-Sadhika Full HD Export");
+  const sourceCommentText = sourceCaptureDate
+    ? asciiBytes("Source capture: " + sourceMetadata.takenOn)
+    : null;
+  const sourceComment = sourceCommentText
+    ? new Uint8Array([65, 83, 67, 73, 73, 0, 0, 0, ...sourceCommentText])
+    : null;
 
   if (make) entries.push({ tag: 0x010f, type: 2, count: make.length, data: make });
   if (model) entries.push({ tag: 0x0110, type: 2, count: model.length, data: model });
   entries.push({ tag: 0x0131, type: 2, count: software.length, data: software });
-  entries.push({ tag: 0x0132, type: 2, count: currentDate.length, data: currentDate });
+  entries.push({ tag: 0x0132, type: 2, count: exportDate.length, data: exportDate });
   entries.push({ tag: 0x0112, type: 3, count: 1, value: 1 });
   entries.push({ tag: 0x8769, type: 4, count: 1, value: 0, pointer: true });
 
   const captureEntries = [];
-  if (originalDate && /^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}\0$/.test(new TextDecoder().decode(originalDate))) {
-    captureEntries.push({ tag: 0x9003, type: 2, count: originalDate.length, data: originalDate });
-  }
+  captureEntries.push({ tag: 0x9003, type: 2, count: exportDate.length, data: exportDate });
+  captureEntries.push({ tag: 0x9004, type: 2, count: exportDate.length, data: exportDate });
+  if (sourceComment) captureEntries.push({ tag: 0x9286, type: 7, count: sourceComment.length, data: sourceComment });
   const settings = sourceMetadata && sourceMetadata.cameraSettings ? sourceMetadata.cameraSettings : {};
   const exposure = parseExposure(settings.shutterSpeed);
   const aperture = parseAperture(settings.aperture);
@@ -268,8 +274,11 @@ export async function createFullHdPhoto(file, sourceMetadata, options = {}) {
 
     const encodedBytes = new Uint8Array(await encoded.arrayBuffer());
     const finalBytes = injectCaptureExif(encodedBytes, sourceMetadata, exportedAt, layout.width, layout.height);
-    const baseName = String(file.name || "photo").replace(/\.[^.]+$/, "") || "photo";
-    const fileName = baseName + "-FullHD.jpg";
+    const pad = (number) => String(number).padStart(2, "0");
+    const fileName = "IMG_" + exportedAt.getFullYear() +
+      pad(exportedAt.getMonth() + 1) + pad(exportedAt.getDate()) + "_" +
+      pad(exportedAt.getHours()) + pad(exportedAt.getMinutes()) +
+      pad(exportedAt.getSeconds()) + "-FullHD.jpg";
     return new runtime.File([finalBytes], fileName, {
       type: "image/jpeg",
       lastModified: exportedAt.getTime(),
