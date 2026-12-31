@@ -9,8 +9,8 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="quality-label" content="PURE-PRODUCTION-LEVEL-5; certification=pending-evidence">
   <title>स्वर-साधिका | Text-to-Singing</title>
-  <link rel="stylesheet" href="./assets/css/app.css?v=20261230-03">
-  <script type="module" src="./assets/js/app.js?v=20261230-03"></script>
+  <link rel="stylesheet" href="./assets/css/app.css?v=20261231-01">
+  <script type="module" src="./assets/js/app.js?v=20261231-01"></script>
 </head>
 <body>
   <a class="skip-link" href="#mainContent">मुख्य सामग्री पर जाएँ</a>
@@ -64,11 +64,18 @@
               id="mediaPicker"
               type="file"
               accept="image/*,video/*"
+              multiple
               aria-describedby="mediaHelper">
             <span class="file-name" id="fileName" aria-live="polite">अभी कोई मीडिया चुना नहीं गया</span>
           </div>
+          <div class="photo-actions" id="photoActions" hidden>
+            <button type="button" class="secondary-button" id="chooseFolder">डाउनलोड फ़ोल्डर चुनें</button>
+            <button type="button" class="secondary-button" id="downloadOriginal">मूल फोटो डाउनलोड करें</button>
+            <span class="file-name" id="photoCount" aria-live="polite"></span>
+          </div>
           <p class="helper" id="mediaHelper">
-            अपने डिवाइस की गैलरी से फोटो या वीडियो चुनें। मीडिया 9:16 फ्रेम में प्रदर्शित होगा।
+            गैलरी से एक या अधिक फोटो अथवा एक वीडियो चुनें। फोटो का मूल डेटा बदले बिना डाउनलोड किया जा सकता है।
+            डाउनलोड फ़ोल्डर चुनने की सुविधा ब्राउज़र समर्थन पर निर्भर है।
           </p>
         </section>
 
