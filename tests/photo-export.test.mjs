@@ -23,21 +23,21 @@ function minimalJpeg(width = 1080, height = 1920) {
 
 test("portrait input maps to Full HD portrait without cropping", () => {
   const layout = getFullHdLayout(1836, 4080);
-  assert.equal(layout.width, 1080);
-  assert.equal(layout.height, 1920);
-  assert.equal(layout.drawWidth, 864);
-  assert.equal(layout.drawHeight, 1920);
-  assert.equal(layout.left, 108);
+  assert.equal(layout.width, 1836);
+  assert.equal(layout.height, 4080);
+  assert.equal(layout.drawWidth, 1836);
+  assert.equal(layout.drawHeight, 4080);
+  assert.equal(layout.left, 0);
   assert.equal(layout.top, 0);
 });
 
 test("landscape input maps to Full HD landscape without cropping", () => {
   const layout = getFullHdLayout(4000, 3000);
-  assert.equal(layout.width, 1920);
-  assert.equal(layout.height, 1080);
-  assert.equal(layout.drawWidth, 1440);
-  assert.equal(layout.drawHeight, 1080);
-  assert.equal(layout.left, 240);
+  assert.equal(layout.width, 4000);
+  assert.equal(layout.height, 3000);
+  assert.equal(layout.drawWidth, 4000);
+  assert.equal(layout.drawHeight, 3000);
+  assert.equal(layout.left, 0);
   assert.equal(layout.top, 0);
 });
 
@@ -59,7 +59,7 @@ test("export EXIF carries only supplied camera identity and capture facts", asyn
       iso: 100
     }
   };
-  const output = injectCaptureExif(minimalJpeg(), source, exportedAt, 1080, 1920);
+  const output = injectCaptureExif(minimalJpeg(1836, 4080), source, exportedAt, 1836, 4080);
   const file = new File([output], "photo-FullHD.jpg", {
     type: "image/jpeg",
     lastModified: exportedAt.getTime()
@@ -67,12 +67,12 @@ test("export EXIF carries only supplied camera identity and capture facts", asyn
   const metadata = await readPhotoMetadata(file);
   assert.equal(metadata.cameraMake, "Apple");
   assert.equal(metadata.cameraModel, "iPhone 15");
-  assert.equal(metadata.takenOn, "2026:12:31 12:30:00");
+  assert.equal(metadata.takenOn, "2026:12:31 11:25:00");
   assert.equal(metadata.cameraSettings.aperture, "f/1.8");
   assert.equal(metadata.cameraSettings.shutterSpeed, "1/100 s");
   assert.equal(metadata.cameraSettings.focalLength, "3.96 mm");
   assert.equal(metadata.cameraSettings.iso, 100);
-  assert.deepEqual(metadata.dimensions, { width: 1080, height: 1920 });
+  assert.deepEqual(metadata.dimensions, { width: 1836, height: 4080 });
 });
 
 test("missing source camera data is not invented", async () => {
@@ -124,6 +124,39 @@ test("EXIF IFD entries are serialized in ascending tag order for Android readers
   assert.ok(exifTags.includes(0x829d));
   assert.ok(exifTags.includes(0x8827));
   assert.ok(exifTags.includes(0x920a));
+});
+
+test("native 1836x4080 camera resolution is retained for the five-photo sample", () => {
+  const layout = getFullHdLayout(1836, 4080);
+  assert.deepEqual(
+    { width: layout.width, height: layout.height },
+    { width: 1836, height: 4080 }
+  );
+});
+
+test("original capture date and time survive export separately from export time", async () => {
+  const sourceCapture = "2027:01:01 01:08:22";
+  const output = injectCaptureExif(minimalJpeg(1836, 4080), {
+    cameraMake: "Vivo",
+    cameraModel: "V2109",
+    takenOn: sourceCapture,
+    cameraSettings: {
+      aperture: "f/1.8",
+      shutterSpeed: "1/14 s",
+      focalLength: "3.96 mm",
+      iso: 8350
+    }
+  }, new Date("2027-01-01T02:30:00"), 1836, 4080);
+  const metadata = await readPhotoMetadata(
+    new File([output], "IMG_20270101_010822-FullHD.jpg", { type: "image/jpeg" })
+  );
+  assert.equal(metadata.takenOn, sourceCapture);
+  assert.equal(metadata.cameraModel, "V2109");
+  assert.equal(metadata.cameraSettings.aperture, "f/1.8");
+  assert.equal(metadata.cameraSettings.shutterSpeed, "1/14 s");
+  assert.equal(metadata.cameraSettings.focalLength, "3.96 mm");
+  assert.equal(metadata.cameraSettings.iso, 8350);
+  assert.deepEqual(metadata.dimensions, { width: 1836, height: 4080 });
 });
 
 test("two source photos retain their own distinct camera settings", async () => {
