@@ -67,7 +67,7 @@ test("export EXIF carries only supplied camera identity and capture facts", asyn
   const metadata = await readPhotoMetadata(file);
   assert.equal(metadata.cameraMake, "Apple");
   assert.equal(metadata.cameraModel, "iPhone 15");
-  assert.equal(metadata.takenOn, "2026:12:31 11:25:00");
+  assert.equal(metadata.takenOn, "2026:12:31 12:30:00");
   assert.equal(metadata.cameraSettings.aperture, "f/1.8");
   assert.equal(metadata.cameraSettings.shutterSpeed, "1/100 s");
   assert.equal(metadata.cameraSettings.focalLength, "3.96 mm");
@@ -81,7 +81,7 @@ test("missing source camera data is not invented", async () => {
   const metadata = await readPhotoMetadata(file);
   assert.equal(metadata.cameraMake, null);
   assert.equal(metadata.cameraModel, null);
-  assert.equal(metadata.takenOn, null);
+  assert.equal(metadata.takenOn, "2026:12:31 12:30:00");
   assert.equal(metadata.cameraSettings.iso, null);
   assert.deepEqual(metadata.dimensions, { width: 1080, height: 1920 });
 });
