@@ -143,6 +143,45 @@ test("PNG EXIF does not invent missing camera settings", async () => {
   assert.equal(metadata.takenOn, "2026:12:31 18:40:00");
 });
 
+test("EXIF IFD entries are serialized in ascending tag order for Android readers", () => {
+  const output = injectCaptureExif(minimalJpeg(), {
+    cameraMake: "Vivo",
+    cameraModel: "V2109",
+    cameraSettings: {
+      aperture: "f/1.8",
+      shutterSpeed: "1/25 s",
+      focalLength: "3.96 mm",
+      iso: 1797
+    }
+  }, new Date("2026-12-31T18:40:00"), 1080, 1920);
+  const app1 = output.findIndex((byte, index) =>
+    index + 1 < output.length && byte === 0xff && output[index + 1] === 0xe1
+  );
+  assert.ok(app1 > 0);
+  const tiffStart = app1 + 10;
+  const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
+  const ifd0Offset = view.getUint32(tiffStart + 4, true);
+  const readTags = (ifdOffset) => {
+    const count = view.getUint16(tiffStart + ifdOffset, true);
+    return Array.from({ length: count }, (_, index) =>
+      view.getUint16(tiffStart + ifdOffset + 2 + index * 12, true)
+    );
+  };
+  const primaryTags = readTags(ifd0Offset);
+  const exifPointerEntry = primaryTags.indexOf(0x8769);
+  assert.ok(exifPointerEntry >= 0);
+  const exifIfdOffset = view.getUint32(
+    tiffStart + ifd0Offset + 2 + exifPointerEntry * 12 + 8, true
+  );
+  const exifTags = readTags(exifIfdOffset);
+  assert.deepEqual(primaryTags, [...primaryTags].sort((a, b) => a - b));
+  assert.deepEqual(exifTags, [...exifTags].sort((a, b) => a - b));
+  assert.ok(exifTags.includes(0x829a));
+  assert.ok(exifTags.includes(0x829d));
+  assert.ok(exifTags.includes(0x8827));
+  assert.ok(exifTags.includes(0x920a));
+});
+
 test("EXIF injection rejects non-JPEG and invalid dimensions", () => {
   assert.throws(() => injectCaptureExif(new Uint8Array([1, 2, 3]), {}, new Date(), 1080, 1920), TypeError);
   assert.throws(() => injectCaptureExif(minimalJpeg(), {}, new Date(), 0, 1920), TypeError);
