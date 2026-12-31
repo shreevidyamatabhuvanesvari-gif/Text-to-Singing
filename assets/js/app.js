@@ -1,5 +1,5 @@
 import { readPhotoMetadata } from "./photo-metadata.js";
-import { createFullHdPhoto } from "./photo-export.js?v=20270101-01";
+import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101-02";
 /* QUALITY LABEL: PURE-PRODUCTION-LEVEL-5
  * Certification status: pending TypeScript source migration and test evidence.
  * This is the current browser runtime controller; it is not the audio engine.
@@ -406,15 +406,31 @@ import { createFullHdPhoto } from "./photo-export.js?v=20270101-01";
         const sourceMetadata = await readPhotoMetadata(sourceFile);
         const exportedFile = await createFullHdPhoto(sourceFile, sourceMetadata);
         const exportedMetadata = await readPhotoMetadata(exportedFile);
-        const expectedLandscape = sourceMetadata.dimensions &&
-          sourceMetadata.dimensions.width >= sourceMetadata.dimensions.height;
-        const expectedWidth = expectedLandscape ? 1920 : 1080;
-        const expectedHeight = expectedLandscape ? 1080 : 1920;
-        if (!exportedMetadata.dimensions ||
-            exportedMetadata.dimensions.width !== expectedWidth ||
-            exportedMetadata.dimensions.height !== expectedHeight ||
-            !["image/jpeg", "image/png"].includes(exportedMetadata.kind)) {
-          throw new Error(sourceFile.name + " का Full HD dimensions/format सत्यापन विफल हुआ।");
+        const expectedLayout = sourceMetadata.dimensions
+          ? getFullHdLayout(sourceMetadata.dimensions.width, sourceMetadata.dimensions.height)
+          : null;
+        if (!expectedLayout || !exportedMetadata.dimensions ||
+            exportedMetadata.dimensions.width !== expectedLayout.width ||
+            exportedMetadata.dimensions.height !== expectedLayout.height ||
+            exportedMetadata.kind !== "image/jpeg" ||
+            exportedFile.type !== "image/jpeg" ||
+            !exportedFile.name.toLowerCase().endsWith(".jpg")) {
+          throw new Error(sourceFile.name + " का Full HD JPEG dimensions/format सत्यापन विफल हुआ।");
+        }
+        const sourceSettings = sourceMetadata.cameraSettings || {};
+        const exportedSettings = exportedMetadata.cameraSettings || {};
+        for (const key of ["aperture", "shutterSpeed", "focalLength", "iso"]) {
+          const expectedValue = sourceSettings[key];
+          if (expectedValue !== null && expectedValue !== undefined &&
+              String(exportedSettings[key]) !== String(expectedValue)) {
+            throw new Error(sourceFile.name + " की Camera settings (" + key + ") EXIF में सुरक्षित नहीं रहीं।");
+          }
+        }
+        if (sourceMetadata.takenOn && exportedMetadata.takenOn !== sourceMetadata.takenOn) {
+          throw new Error(sourceFile.name + " का मूल Taken on समय EXIF में सुरक्षित नहीं रहा।");
+        }
+        if (sourceMetadata.cameraModel && exportedMetadata.cameraModel !== sourceMetadata.cameraModel) {
+          throw new Error(sourceFile.name + " का मूल Camera model EXIF में सुरक्षित नहीं रहा।");
         }
         exports.push({ sourceFile, sourceMetadata, exportedFile, exportedMetadata });
       }
@@ -504,7 +520,9 @@ import { createFullHdPhoto } from "./photo-export.js?v=20270101-01";
     const date = new Date(isoLike);
     if (!Number.isFinite(date.getTime())) return value;
     const formattedDate = formatInfoDate(date);
-    return cameraModel ? cameraModel + " on " + formattedDate : formattedDate;
+    return cameraModel
+      ? cameraModel + " on " + formattedDate + " (मूल कैमरा कैप्चर समय)"
+      : formattedDate + " (मूल कैमरा कैप्चर समय)";
   }
 
   function photoKindLabel(kind) {
