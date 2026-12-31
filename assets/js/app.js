@@ -413,7 +413,7 @@ import { createFullHdPhoto } from "./photo-export.js";
         if (!exportedMetadata.dimensions ||
             exportedMetadata.dimensions.width !== expectedWidth ||
             exportedMetadata.dimensions.height !== expectedHeight ||
-            exportedMetadata.kind !== "image/jpeg") {
+            !["image/jpeg", "image/png"].includes(exportedMetadata.kind)) {
           throw new Error(sourceFile.name + " का Full HD dimensions/format सत्यापन विफल हुआ।");
         }
         exports.push({ sourceFile, sourceMetadata, exportedFile, exportedMetadata });
