@@ -217,6 +217,3 @@ test("EXIF injection rejects non-JPEG and invalid dimensions", () => {
   assert.throws(() => injectCaptureExif(minimalJpeg(), {}, new Date(), 0, 1920), TypeError);
 });
 
-  assert.throws(() => injectCaptureExif(new Uint8Array([1, 2, 3]), {}, new Date(), 1080, 1920), TypeError);
-  assert.throws(() => injectCaptureExif(minimalJpeg(), {}, new Date(), 0, 1920), TypeError);
-});
