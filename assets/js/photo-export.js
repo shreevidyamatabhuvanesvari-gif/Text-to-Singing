@@ -115,10 +115,14 @@ function exifEntries(sourceMetadata, exportedAt, width, height) {
 
   const captureEntries = [];
   captureEntries.push({ tag: 0x9000, type: 7, count: exifVersion.length, data: exifVersion });
-  const originalCaptureDate = sourceCaptureDate || exportDate;
-  const digitizedCaptureDate = sourceDigitizedDate || originalCaptureDate;
-  captureEntries.push({ tag: 0x9003, type: 2, count: originalCaptureDate.length, data: originalCaptureDate });
-  captureEntries.push({ tag: 0x9004, type: 2, count: digitizedCaptureDate.length, data: digitizedCaptureDate });
+  // Never invent a capture timestamp. If the source EXIF has no capture time,
+  // the exported file also has no DateTimeOriginal/DateTimeDigitized value.
+  if (sourceCaptureDate) {
+    captureEntries.push({ tag: 0x9003, type: 2, count: sourceCaptureDate.length, data: sourceCaptureDate });
+  }
+  if (sourceDigitizedDate) {
+    captureEntries.push({ tag: 0x9004, type: 2, count: sourceDigitizedDate.length, data: sourceDigitizedDate });
+  }
   if (sourceOffset) captureEntries.push({ tag: 0x9011, type: 2, count: sourceOffset.length, data: sourceOffset });
   if (sourceDigitizedOffset) captureEntries.push({ tag: 0x9012, type: 2, count: sourceDigitizedOffset.length, data: sourceDigitizedOffset });
   if (sourceSubSecond) captureEntries.push({ tag: 0x9291, type: 2, count: sourceSubSecond.length, data: sourceSubSecond });
