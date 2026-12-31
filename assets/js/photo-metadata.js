@@ -400,7 +400,13 @@ export async function readPhotoMetadata(file) {
     cameraMake: exif ? exif.cameraMake : null,
     cameraModel: exif ? exif.cameraModel : null,
     takenOn: exif ? exif.takenOn : null,
-    cameraSettings: Object.freeze(exif ? exif.cameraSettings : { aperture: null, shutterSpeed: null, focalLength: null, iso: null }),
+    takenOnDetails: Object.freeze(exif ? exif.takenOnDetails : {
+      dateTimeOriginal: null, subSecond: null, offset: null,
+      dateTimeDigitized: null, digitizedSubSecond: null, digitizedOffset: null,
+      fileDateTime: null, imageUniqueId: null
+    }),
+    cameraSettings: Object.freeze(exif ? exif.cameraSettings : {}),
+    lens: Object.freeze(exif ? exif.lens : { make: null, model: null, specification: null }),
     exifPresent: Boolean(exif && exif.exifPresent),
   });
 }
