@@ -10,8 +10,15 @@ const metadataModule = await import("data:text/javascript;base64," + Buffer.from
 const { getFullHdLayout, injectCaptureExif } = exporter;
 const { readPhotoMetadata } = metadataModule;
 
-function minimalJpeg() {
-  return new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+function minimalJpeg(width = 1080, height = 1920) {
+  return new Uint8Array([
+    0xff, 0xd8,
+    0xff, 0xc0, 0x00, 0x0b, 0x08,
+    (height >> 8) & 0xff, height & 0xff,
+    (width >> 8) & 0xff, width & 0xff,
+    0x01, 0x01, 0x11, 0x00,
+    0xff, 0xd9
+  ]);
 }
 
 test("portrait input maps to Full HD portrait without cropping", () => {
