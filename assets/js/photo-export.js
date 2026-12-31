@@ -361,7 +361,7 @@ export async function createFullHdPhoto(file, sourceMetadata, options = {}) {
       pad(exportedAt.getHours()) + pad(exportedAt.getMinutes()) +
       pad(exportedAt.getSeconds()) + "-FullHD.jpg";
     return new runtime.File([finalBytes], fileName, {
-      type: outputType,
+      type: "image/jpeg",
       lastModified: exportedAt.getTime(),
     });
   } finally {
