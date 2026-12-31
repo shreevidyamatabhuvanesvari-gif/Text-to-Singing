@@ -161,8 +161,12 @@ function buildTiff(sourceMetadata, exportedAt, width, height) {
   writeU32(view, 4, ifd0Offset);
 
   const writeIfd = (entries, offset) => {
-    writeU16(view, offset, entries.length);
-    entries.forEach((entry, index) => {
+    // TIFF/EXIF requires IFD entries to be sorted by ascending tag number.
+    // Some permissive readers tolerate unsorted entries; Android Gallery may
+    // discard the entire Exif IFD (including camera settings) when it is not.
+    const orderedEntries = [...entries].sort((left, right) => left.tag - right.tag);
+    writeU16(view, offset, orderedEntries.length);
+    orderedEntries.forEach((entry, index) => {
       const at = offset + 2 + index * 12;
       writeU16(view, at, entry.tag);
       writeU16(view, at + 2, entry.type);
