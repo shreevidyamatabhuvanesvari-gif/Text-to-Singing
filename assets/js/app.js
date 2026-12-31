@@ -559,7 +559,7 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
           }
           item.savedFile = savedFile;
         }
-        selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(cameraDirectory.name || "Camera") + " (पूरा डिवाइस पथ ब्राउज़र उपलब्ध नहीं कराता)";
+        selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(selectedDownloadDirectory.name || "Camera");
       }
 
       if (generation === photoInfoGeneration) {
