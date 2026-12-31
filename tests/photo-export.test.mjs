@@ -81,7 +81,7 @@ test("missing source camera data is not invented", async () => {
   const metadata = await readPhotoMetadata(file);
   assert.equal(metadata.cameraMake, null);
   assert.equal(metadata.cameraModel, null);
-  assert.equal(metadata.takenOn, "2026:12:31 12:30:00");
+  assert.equal(metadata.takenOn, null);
   assert.equal(metadata.cameraSettings.iso, null);
   assert.deepEqual(metadata.dimensions, { width: 1080, height: 1920 });
 });
@@ -196,7 +196,27 @@ test("Full HD export implementation is JPEG-only and has no PNG fallback", () =>
   assert.ok(exporterSource.includes('type: "image/jpeg"'));
 });
 
+test("export does not invent DateTimeOriginal or DateTimeDigitized when source has no capture timestamp", async () => {
+  const exportedAt = new Date("2027-01-01T02:30:00");
+  const output = injectCaptureExif(minimalJpeg(), {
+    cameraMake: "Vivo",
+    cameraModel: "V2109",
+    cameraSettings: { aperture: "f/1.8", shutterSpeed: "1/14 s", focalLength: "3.96 mm", iso: 8350 }
+  }, exportedAt, 1080, 1920);
+  const metadata = await readPhotoMetadata(
+    new File([output], "no-capture-time.jpg", { type: "image/jpeg" })
+  );
+  assert.equal(metadata.takenOn, null);
+  assert.equal(metadata.takenOnDetails.dateTimeDigitized, null);
+  assert.equal(metadata.cameraModel, "V2109");
+  assert.equal(metadata.cameraSettings.iso, 8350);
+});
+
 test("EXIF injection rejects non-JPEG and invalid dimensions", () => {
+  assert.throws(() => injectCaptureExif(new Uint8Array([1, 2, 3]), {}, new Date(), 1080, 1920), TypeError);
+  assert.throws(() => injectCaptureExif(minimalJpeg(), {}, new Date(), 0, 1920), TypeError);
+});
+
   assert.throws(() => injectCaptureExif(new Uint8Array([1, 2, 3]), {}, new Date(), 1080, 1920), TypeError);
   assert.throws(() => injectCaptureExif(minimalJpeg(), {}, new Date(), 0, 1920), TypeError);
 });
