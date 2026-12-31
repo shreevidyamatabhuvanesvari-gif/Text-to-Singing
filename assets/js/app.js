@@ -1,3 +1,4 @@
+import { readPhotoMetadata } from "./photo-metadata.js";
 /* QUALITY LABEL: PURE-PRODUCTION-LEVEL-5
  * Certification status: pending TypeScript source migration and test evidence.
  * This is the current browser runtime controller; it is not the audio engine.
@@ -40,6 +41,18 @@
     engineNote: byId("engineNote")
   };
 
+  const photoInfoPanel = document.createElement("section");
+  photoInfoPanel.className = "photo-info-panel";
+  photoInfoPanel.id = "photoInfoPanel";
+  photoInfoPanel.hidden = true;
+  photoInfoPanel.setAttribute("aria-label", "चयनित फोटो की File Info");
+  const photoInfoHeading = document.createElement("h3");
+  photoInfoHeading.textContent = "फोटो की File Info";
+  const photoInfoList = document.createElement("div");
+  photoInfoList.className = "photo-info-list";
+  photoInfoPanel.append(photoInfoHeading, photoInfoList);
+  ui.photoActions.insertAdjacentElement("afterend", photoInfoPanel);
+
   const copy = {
     sa: {
       placeholder: "यहाँ संस्कृत मंत्र, श्लोक या स्तोत्र लिखें…",
@@ -63,6 +76,7 @@
   let selectedImageFiles = [];
   /** @type {FileSystemDirectoryHandle | null} */
   let selectedDownloadDirectory = null;
+  let photoInfoGeneration = 0;
   /** @type {HTMLImageElement | HTMLVideoElement | null} */
   let mediaElement = null;
   /** @type {{ stop: (() => unknown) | null } | null} */
@@ -252,6 +266,125 @@
       setStatus("फोटो सहेजने में त्रुटि हुई: " + (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
     } finally {
       ui.downloadOriginal.disabled = false;
+    }
+  }
+
+  function formatFileSize(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return "उपलब्ध नहीं";
+    if (bytes < 1024) return bytes + " B";
+    const units = ["KB", "MB", "GB"];
+    let value = bytes;
+    let unit = -1;
+    do {
+      value /= 1024;
+      unit += 1;
+    } while (value >= 1024 && unit < units.length - 1);
+    return value.toFixed(2) + " " + units[unit];
+  }
+
+  function formatInfoDate(value) {
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) return "उपलब्ध नहीं";
+    return new Intl.DateTimeFormat("hi-IN", {
+      day: "2-digit", month: "long", year: "numeric",
+      hour: "2-digit", minute: "2-digit", second: "2-digit"
+    }).format(value);
+  }
+
+  function formatTakenOn(value) {
+    if (typeof value !== "string" || !/^\\d{4}:\\d{2}:\\d{2} \\d{2}:\\d{2}:\\d{2}$/.test(value)) {
+      return "उपलब्ध नहीं";
+    }
+    const isoLike = value.replace(/^([0-9]{4}):([0-9]{2}):([0-9]{2})/, "$1-$2-$3").replace(" ", "T");
+    const date = new Date(isoLike);
+    return Number.isFinite(date.getTime()) ? formatInfoDate(date) : value;
+  }
+
+  function photoKindLabel(kind) {
+    const labels = {
+      "image/jpeg": "JPG",
+      "image/png": "PNG",
+      "image/webp": "WebP",
+      "image/tiff": "TIFF",
+      "image/gif": "GIF"
+    };
+    return labels[kind] || kind || "उपलब्ध नहीं";
+  }
+
+  function addPhotoInfoRow(container, label, value) {
+    const row = document.createElement("div");
+    row.className = "photo-info-row";
+    const name = document.createElement("span");
+    name.className = "photo-info-label";
+    name.textContent = label;
+    const detail = document.createElement("span");
+    detail.className = "photo-info-value";
+    detail.textContent = value || "उपलब्ध नहीं";
+    row.append(name, detail);
+    container.appendChild(row);
+  }
+
+  function buildCameraSettings(metadata) {
+    const parts = [];
+    const camera = [metadata.cameraMake, metadata.cameraModel].filter(Boolean).join(" ").trim();
+    if (camera) parts.push("Camera: " + camera);
+    const settings = metadata.cameraSettings || {};
+    if (settings.aperture) parts.push(settings.aperture);
+    if (settings.shutterSpeed) parts.push(settings.shutterSpeed);
+    if (settings.focalLength) parts.push(settings.focalLength);
+    if (settings.iso !== null && settings.iso !== undefined) parts.push("ISO " + settings.iso);
+    return parts.length ? parts.join(" · ") : "इस फोटो में कैमरा सेटिंग उपलब्ध नहीं है";
+  }
+
+  function renderPhotoInfoCard(file, metadata) {
+    const card = document.createElement("article");
+    card.className = "photo-info-card";
+    const title = document.createElement("h4");
+    title.textContent = file.name || "फोटो";
+    const details = document.createElement("div");
+    details.className = "photo-info-details";
+    addPhotoInfoRow(details, "File Size", formatFileSize(metadata.sizeBytes));
+    addPhotoInfoRow(details, "Last modified", formatInfoDate(metadata.lastModified));
+    addPhotoInfoRow(details, "Kind", photoKindLabel(metadata.kind));
+    const location = selectedDownloadDirectory
+      ? selectedDownloadDirectory.name
+      : "Android/Chrome का डाउनलोड स्थान (ब्राउज़र नियंत्रित)";
+    addPhotoInfoRow(details, "Location", location);
+    addPhotoInfoRow(details, "Camera settings", buildCameraSettings(metadata));
+    if (metadata.dimensions) {
+      addPhotoInfoRow(details, "Dimensions", metadata.dimensions.width + " × " + metadata.dimensions.height);
+    } else {
+      addPhotoInfoRow(details, "Dimensions", "उपलब्ध नहीं");
+    }
+    addPhotoInfoRow(details, "Taken on", formatTakenOn(metadata.takenOn));
+    card.append(title, details);
+    return card;
+  }
+
+  async function refreshPhotoInfo() {
+    const generation = ++photoInfoGeneration;
+    photoInfoList.replaceChildren();
+    if (!selectedImageFiles.length) {
+      photoInfoPanel.hidden = true;
+      return;
+    }
+    photoInfoPanel.hidden = false;
+    for (const file of selectedImageFiles) {
+      if (generation !== photoInfoGeneration) return;
+      const loading = document.createElement("p");
+      loading.className = "photo-info-loading";
+      loading.textContent = (file.name || "फोटो") + " की जानकारी पढ़ी जा रही है…";
+      photoInfoList.appendChild(loading);
+      try {
+        const metadata = await readPhotoMetadata(file);
+        if (generation !== photoInfoGeneration) return;
+        loading.replaceWith(renderPhotoInfoCard(file, metadata));
+      } catch (error) {
+        if (generation !== photoInfoGeneration) return;
+        const failure = document.createElement("p");
+        failure.className = "photo-info-error";
+        failure.textContent = (file.name || "फोटो") + ": File Info पढ़ी नहीं जा सकी।";
+        loading.replaceWith(failure);
+      }
     }
   }
 
@@ -490,6 +623,7 @@
     }
     selectedImageFiles = images;
     updatePhotoActions();
+    void refreshPhotoInfo();
     if (videos.length) {
       renderSelectedMedia(videos[0]);
       ui.fileName.textContent = videos[0].name;
@@ -535,6 +669,7 @@
   appWindow.TextToSingingView = Object.freeze({
     getSelectedLanguage: () => selectedLanguage,
     getSourceText: () => ui.sourceText.value,
+    getSelectedPhotoFiles: () => [...selectedImageFiles],
     setCurrentLine: (lineText, lineIndex = null) => onCurrentLine({ lineText, lineIndex }),
     complete: finishSession,
     fail: failSession,
