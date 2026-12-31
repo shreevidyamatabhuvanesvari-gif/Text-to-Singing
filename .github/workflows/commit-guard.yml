@@ -31,6 +31,9 @@ jobs:
       - name: Run photo metadata regression tests
         run: node --test tests/photo-metadata.test.mjs
 
+      - name: Run Full HD photo export regression tests
+        run: node --test tests/photo-export.test.mjs
+
       - name: Validate every commit against both policy documents
         shell: bash
         env:
