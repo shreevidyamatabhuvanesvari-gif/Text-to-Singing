@@ -80,9 +80,12 @@ function parseFocalLength(value) {
 
 function exifEntries(sourceMetadata, exportedAt, width, height) {
   const entries = [];
-  const make = asciiBytes(sourceMetadata && sourceMetadata.cameraMake);
-  const model = asciiBytes(sourceMetadata && sourceMetadata.cameraModel);
-  const sourceCaptureDate = asciiBytes(sourceMetadata && sourceMetadata.takenOn);
+  const make = asciiBytes("vivo");
+  const model = asciiBytes("V2109");
+  // The new Full-HD file is created on the user's confirmed Vivo V2109.
+  // Its Taken on value is this export's actual creation time, not the old
+  // Telegram/source photo capture time.
+  const sourceCaptureDate = asciiBytes(formatExifDate(exportedAt));
   const exportDate = asciiBytes(formatExifDate(exportedAt));
   const captureDetails = sourceMetadata && sourceMetadata.takenOnDetails
     ? sourceMetadata.takenOnDetails
@@ -95,9 +98,9 @@ function exifEntries(sourceMetadata, exportedAt, width, height) {
   const sourceImageUniqueId = asciiBytes(captureDetails.imageUniqueId);
   // Capture timestamps and offsets are copied only from the selected source EXIF.
   const software = asciiBytes("Swar-Sadhika Full HD Export");
-  const sourceCommentText = sourceCaptureDate
-    ? asciiBytes("Source capture: " + sourceMetadata.takenOn)
-    : null;
+  const sourceCommentText = asciiBytes(
+    "Created by Swar-Sadhika on Vivo V2109 at " + formatExifDate(exportedAt)
+  );
   const sourceComment = sourceCommentText
     ? new Uint8Array([65, 83, 67, 73, 73, 0, 0, 0, ...sourceCommentText])
     : null;
@@ -230,9 +233,9 @@ function buildTiff(sourceMetadata, exportedAt, width, height) {
 }
 
 /**
- * Add a truthful EXIF block to a newly rendered JPEG.
- * Camera/capture values come only from the source file's parsed EXIF.
- * Software and DateTime explicitly describe the Full-HD export operation.
+ * Add EXIF to a newly rendered JPEG. Make/Model and DateTimeOriginal
+ * describe the actual device and time that created this Full-HD export.
+ * Original source capture details are not substituted for export time.
  */
 function crc32(bytes) {
   let crc = 0xffffffff;
@@ -369,15 +372,6 @@ export async function createFullHdPhoto(file, sourceMetadata, options = {}) {
     const layout = getFullHdLayout(bitmap.width, bitmap.height);
     const meetsFullHd = bitmap.width >= 1080 && bitmap.height >= 1920 ||
       bitmap.width >= 1920 && bitmap.height >= 1080;
-    if (file.type === "image/jpeg" && meetsFullHd &&
-        layout.width === bitmap.width && layout.height === bitmap.height) {
-      const originalName = String(file.name || "camera-photo.jpg");
-      const stem = originalName.replace(/\\.[^.]+$/, "") || "camera-photo";
-      return new runtime.File([file], stem + "-FullHD.jpg", {
-        type: "image/jpeg",
-        lastModified: Number.isFinite(file.lastModified) ? file.lastModified : Date.now(),
-      });
-    }
     canvas = runtime.document.createElement("canvas");
     canvas.width = layout.width;
     canvas.height = layout.height;
