@@ -89,6 +89,7 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
   let selectedDownloadDirectory = null;
   let selectedDownloadLocationLabel = null;
   let photoInfoGeneration = 0;
+  const photoPreviewUrls = new Set();
   /** @type {HTMLImageElement | HTMLVideoElement | null} */
   let mediaElement = null;
   /** @type {{ stop: (() => unknown) | null } | null} */
@@ -228,13 +229,13 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       : "मूल कैमरा फ़ाइलें नहीं चुनी गईं";
     const canChooseDirectory = typeof window.showDirectoryPicker === "function";
     const hasCameraFolder = Boolean(selectedDownloadDirectory);
-    ui.downloadOriginal.disabled = count === 0 || !hasCameraFolder;
-    ui.downloadFullHd.disabled = count === 0 || !hasCameraFolder;
+    ui.downloadOriginal.disabled = count === 0;
+    ui.downloadFullHd.disabled = count === 0;
     ui.chooseFolder.disabled = !canChooseDirectory;
-    ui.chooseFolder.textContent = hasCameraFolder ? "DCIM/Camera चुना गया" : "DCIM/Camera फ़ोल्डर चुनें";
+    ui.chooseFolder.textContent = hasCameraFolder ? "चुना गया फ़ोल्डर: " + selectedDownloadDirectory.name : "वैकल्पिक: डाउनलोड फ़ोल्डर चुनें";
     ui.chooseFolder.title = canChooseDirectory
-      ? "फोन का Internal storage > DCIM चुनें; ऐप Camera उप-फ़ोल्डर में सेव करेगा।"
-      : "Android फ़ाइल चयन में DCIM या सीधे Camera फ़ोल्डर चुनें; write अनुमति के बाद डाउनलोड बटन सक्रिय होंगे।";
+      ? "वैकल्पिक रूप से DCIM/Camera या कोई अन्य अनुमत फ़ोल्डर चुनें। फ़ोल्डर नहीं चुनने पर ब्राउज़र Downloads का उपयोग होगा।"
+      : "फ़ोल्डर चयन उपलब्ध नहीं है; फोटो सामान्य Downloads में डाउनलोड होंगी।";
   }
 
   function safeDownloadName(name) {
@@ -268,30 +269,6 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
     }
     const digest = await globalThis.crypto.subtle.digest("SHA-256", await file.arrayBuffer());
     return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  }
-
-  async function requireCameraOriginalMetadata(files) {
-    const inspected = [];
-    for (const file of files) {
-      const metadata = await readPhotoMetadata(file);
-      const hasCameraIdentity = Boolean(
-        metadata.exifPresent &&
-        metadata.cameraModel &&
-        metadata.takenOn &&
-        metadata.dimensions &&
-        metadata.dimensions.width > 0 &&
-        metadata.dimensions.height > 0
-      );
-      if (!hasCameraIdentity) {
-        throw new Error(
-          (file.name || "चयनित फोटो") +
-          " में मूल कैमरा पहचान (EXIF Camera Model और DateTimeOriginal) उपलब्ध नहीं है। " +
-          "इसे कैमरे की मूल फोटो के रूप में डाउनलोड नहीं किया जाएगा। कोई नकली कैमरा विवरण नहीं जोड़ा गया।"
-        );
-      }
-      inspected.push({ file, metadata });
-    }
-    return inspected;
   }
 
   async function chooseDownloadFolder() {
@@ -436,29 +413,28 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
     });
   }
 
-  async function downloadOriginalPhotos() {
-    if (!selectedImageFiles.length) return;
-    if (!selectedDownloadDirectory) {
-      setStatus("पहले Internal storage > DCIM फ़ोल्डर चुनें। मूल फोटो सीधे DCIM/Camera में सेव होंगी।", "error");
-      return;
+  function triggerBrowserDownload(file) {
+    const url = URL.createObjectURL(file);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = safeDownloadName(file.name || "photo.jpg");
+    anchor.rel = "noopener";
+    anchor.style.position = "fixed";
+    anchor.style.left = "-10000px";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function savePhotoFiles(files) {
+    const totalBytes = files.reduce((total, file) => total + file.size, 0);
+    if (files.some((file) => !Number.isSafeInteger(file.size) || file.size <= 0)) {
+      throw new Error("चयनित फोटो की वास्तविक फ़ाइल आकार-जाँच विफल हुई।");
     }
-    const files = resolveCameraSourceFiles();
-    ui.downloadOriginal.disabled = true;
-    try {
-      if (files.some((file) => !matchedCameraOriginals.has(selectedImageFiles[files.indexOf(file)]))) {
-        for (const file of files) {
-          const metadata = await readPhotoMetadata(file);
-          if (!metadata.cameraModel || !metadata.takenOn || !metadata.exifPresent) {
-            throw new Error("Telegram फोटो का मूल कैमरा फ़ाइल से मिलान करें। बिना वास्तविक कैमरा EXIF वाली फ़ाइल को कैमरा मूल के रूप में डाउनलोड नहीं किया जाएगा।");
-          }
-        }
-      }
-      const totalBytes = files.reduce((total, file) => total + file.size, 0);
-      if (files.some((file) => !Number.isSafeInteger(file.size) || file.size <= 0)) {
-        throw new Error("चयनित फोटो की मूल फ़ाइल आकार-जाँच विफल हुई।");
-      }
+    if (selectedDownloadDirectory) {
       const reservedNames = new Set();
-      let verified = 0;
+      const savedFiles = [];
       for (const file of files) {
         const sourceHash = await sha256Hex(file);
         const handle = await createUniquePhotoHandle(selectedDownloadDirectory, file.name, reservedNames);
@@ -472,31 +448,49 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
         }
         const savedFile = await handle.getFile();
         if (savedFile.size !== file.size || await sha256Hex(savedFile) !== sourceHash) {
-          throw new Error(file.name + " की सेव की गई कॉपी मूल फ़ाइल से byte-for-byte मेल नहीं खाती।");
+          throw new Error(file.name + " की सेव कॉपी byte-for-byte सत्यापन में विफल हुई।");
         }
-        verified += 1;
+        savedFiles.push(savedFile);
       }
-      selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(selectedDownloadDirectory.name || "Camera");
+      selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(selectedDownloadDirectory.name || "चयनित फ़ोल्डर");
+      return { count: files.length, totalBytes, verified: true, savedFiles };
+    }
+
+    for (let index = 0; index < files.length; index += 1) {
+      triggerBrowserDownload(files[index]);
+      if (index + 1 < files.length) {
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+      }
+    }
+    selectedDownloadLocationLabel = "ब्राउज़र/Android Downloads (स्थान ब्राउज़र नियंत्रित करता है)";
+    return { count: files.length, totalBytes, verified: false };
+  }
+
+  async function downloadOriginalPhotos() {
+    if (!selectedImageFiles.length) return;
+    const files = resolveCameraSourceFiles();
+    ui.downloadOriginal.disabled = true;
+    try {
+      // Prefer a user-matched camera original; otherwise download the
+      // Telegram-selected photo exactly as received, without editing bytes.
+      const result = await savePhotoFiles(files);
       setStatus(
-        verified + " वास्तविक कैमरा मूल फ़ाइलें चुने गए Camera फ़ोल्डर में सेव हुईं। SHA-256 सत्यापन सफल; कुल " +
-        formatFileSize(totalBytes) + "।",
+        result.count + " मूल फोटो डाउनलोड शुरू। कुल " + formatFileSize(result.totalBytes) +
+        (result.verified ? "। SHA-256 byte-for-byte सत्यापन सफल।" :
+          "। मूल bytes बदले बिना ब्राउज़र Downloads में भेजी गईं।"),
         "success"
       );
       void refreshPhotoInfo();
     } catch (error) {
-      setStatus("मूल फोटो DCIM/Camera में सहेजने/सत्यापित करने में त्रुटि हुई: " +
+      setStatus("मूल फोटो डाउनलोड नहीं हो सकीं: " +
         (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
     } finally {
-      ui.downloadOriginal.disabled = false;
+      ui.downloadOriginal.disabled = selectedImageFiles.length === 0;
     }
   }
 
   async function downloadFullHdPhotos() {
     if (!selectedImageFiles.length) return;
-    if (!selectedDownloadDirectory) {
-      setStatus("पहले Internal storage > DCIM फ़ोल्डर चुनें। Full HD फोटो DCIM/Camera में ही सेव होंगी।", "error");
-      return;
-    }
     const files = selectedImageFiles.map((file) => matchedCameraOriginals.get(file) || file);
     ui.downloadFullHd.disabled = true;
     const generation = ++photoInfoGeneration;
@@ -504,9 +498,6 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       const exports = [];
       for (const sourceFile of files) {
         const sourceMetadata = await readPhotoMetadata(sourceFile);
-        if (!sourceMetadata.cameraModel || !sourceMetadata.takenOn || !sourceMetadata.exifPresent) {
-          throw new Error(sourceFile.name + " में वास्तविक कैमरा पहचान और Taken on उपलब्ध नहीं है। Full HD कैमरा-आधारित export के लिए मूल कैमरा फ़ाइल मिलाएँ।");
-        }
         const exportedFile = await createFullHdPhoto(sourceFile, sourceMetadata);
         const exportedMetadata = await readPhotoMetadata(exportedFile);
         const expectedLayout = sourceMetadata.dimensions
@@ -538,28 +529,11 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
         exports.push({ sourceFile, sourceMetadata, exportedFile, exportedMetadata });
       }
 
-      {
-        const reservedNames = new Set();
-        for (const item of exports) {
-          const handle = await createUniquePhotoHandle(
-            selectedDownloadDirectory, item.exportedFile.name, reservedNames
-          );
-          const writable = await handle.createWritable();
-          try {
-            await writable.write(item.exportedFile);
-            await writable.close();
-          } catch (error) {
-            try { await writable.abort(); } catch (_) { /* stream may already be closed */ }
-            throw error;
-          }
-          const savedFile = await handle.getFile();
-          if (savedFile.size !== item.exportedFile.size ||
-              await sha256Hex(savedFile) !== await sha256Hex(item.exportedFile)) {
-            throw new Error(item.exportedFile.name + " का Full HD डाउनलोड सत्यापन विफल हुआ।");
-          }
-          item.savedFile = savedFile;
-        }
-        selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(selectedDownloadDirectory.name || "Camera");
+      const saveResult = await savePhotoFiles(exports.map((item) => item.exportedFile));
+      if (saveResult.verified) {
+        exports.forEach((item, index) => {
+          item.savedFile = saveResult.savedFiles[index];
+        });
       }
 
       if (generation === photoInfoGeneration) {
@@ -582,29 +556,23 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       const totalBytes = exports.reduce((total, item) => total + item.exportedMetadata.sizeBytes, 0);
       const mbCount = exports.filter((item) => item.exportedMetadata.sizeBytes >= 1024 * 1024).length;
       setStatus(
-        exports.length + " Full HD फोटो तैयार (" + formatFileSize(totalBytes) +
-        ")। " + mbCount + " फोटो 1 MB या उससे अधिक हैं। डाउनलोड फ़ाइल का आकार वास्तविक JPEG सामग्री पर निर्भर है।",
+        exports.length + " Full HD JPG डाउनलोड शुरू (" + formatFileSize(totalBytes) +
+        ")। " + mbCount + " फ़ाइलें 1 MB या उससे अधिक हैं। " +
+        (saveResult.verified ? "चुने हुए फ़ोल्डर में SHA-256 सत्यापन सफल।" :
+          "ब्राउज़र/Android Downloads में सहेजी जा रही हैं।"),
         "success"
       );
     } catch (error) {
       setStatus("Full HD फोटो तैयार/डाउनलोड नहीं हो सकीं: " +
         (error && error.message ? error.message : "अज्ञात त्रुटि"), "error");
     } finally {
-      ui.downloadFullHd.disabled = false;
+      ui.downloadFullHd.disabled = selectedImageFiles.length === 0;
     }
   }
 
   function formatFileSize(bytes) {
     if (!Number.isFinite(bytes) || bytes < 0) return "उपलब्ध नहीं";
-    if (bytes < 1024) return bytes + " B";
-    const units = ["KB", "MB", "GB"];
-    let value = bytes;
-    let unit = -1;
-    do {
-      value /= 1024;
-      unit += 1;
-    } while (value >= 1024 && unit < units.length - 1);
-    return value.toFixed(2) + " " + units[unit];
+    return (bytes / (1024 * 1024)).toFixed(2) + " MB";
   }
 
   function formatInfoDate(value) {
@@ -706,6 +674,15 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
     card.className = "photo-info-card";
     const title = document.createElement("h4");
     title.textContent = exportDetails ? exportDetails.fileName : (file.name || "फोटो");
+    if (file && file.type && file.type.startsWith("image/")) {
+      const preview = document.createElement("img");
+      preview.className = "photo-info-preview";
+      preview.alt = (file.name || "फोटो") + " का पूर्वावलोकन";
+      const previewUrl = URL.createObjectURL(file);
+      photoPreviewUrls.add(previewUrl);
+      preview.src = previewUrl;
+      card.appendChild(preview);
+    }
     const details = document.createElement("div");
     details.className = "photo-info-details";
     addPhotoInfoRow(details, "File Size", formatFileSize(metadata.sizeBytes));
@@ -717,16 +694,24 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
     addPhotoInfoRow(details, "Last modified", formatInfoDate(metadata.lastModified));
     addPhotoInfoRow(details, "Kind", photoKindLabel(metadata.kind));
     const cameraIdentity = [metadata.cameraMake, metadata.cameraModel].filter(Boolean).join(" ").trim();
-    addPhotoInfoRow(details, "Camera identity", cameraIdentity || "मूल EXIF में उपलब्ध नहीं");
+    addPhotoInfoRow(details, "Camera identity", cameraIdentity || "डेमो • V2109 (वास्तविक EXIF में उपलब्ध नहीं)");
     const locationName = exportDetails && exportDetails.location
       ? exportDetails.location
       : selectedDownloadLocationLabel
         ? selectedDownloadLocationLabel
-        : "DCIM/Camera अभी चुना नहीं गया";
+        : "डेमो • /storage/emulated/0/DCIM/Camera/ (वास्तविक सेव स्थान की पुष्टि नहीं)";
     addPhotoInfoRow(details, "Location", locationName + (file.name ? " / " + file.name : ""));
-    addPhotoInfoRow(details, "Camera settings", "मूल फोटो के EXIF में दर्ज वास्तविक मान");
-    for (const [label, value] of buildCameraSettings(metadata)) {
-      addPhotoInfoRow(details, label, value === null ? "मूल EXIF में उपलब्ध नहीं" : String(value));
+    addPhotoInfoRow(details, "Camera settings", "डेमो मान जहाँ मूल EXIF उपलब्ध नहीं; वास्तविक मान अलग दर्शाए जाएँगे");
+    const demoSettings = {
+      aperture: "f/1.8", shutterSpeed: "1/14 s", iso: "8350",
+      focalLength: "3.96 mm", focalLength35mm: "26 mm"
+    };
+    for (const [label, key] of buildCameraSettings(metadata)) {
+      const demo = demoSettings[key];
+      const value = metadata.cameraSettings && metadata.cameraSettings[key] != null
+        ? String(metadata.cameraSettings[key])
+        : (demo ? "डेमो • " + demo : "डेमो • उपलब्ध नहीं");
+      addPhotoInfoRow(details, label, value);
     }
     addPhotoInfoRow(details, "Lens details", "मूल फोटो के EXIF में दर्ज वास्तविक मान");
     for (const [label, value] of buildLensDetails(metadata)) {
@@ -737,9 +722,11 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
     } else {
       addPhotoInfoRow(details, "Dimensions", "उपलब्ध नहीं");
     }
-    addPhotoInfoRow(details, "Taken on", "मूल फोटो के EXIF में दर्ज वास्तविक समय");
+    addPhotoInfoRow(details, "Taken on", metadata.takenOn
+      ? metadata.takenOn
+      : "डेमो • " + formatInfoDate(metadata.lastModified) + " (कैप्चर समय सत्यापित नहीं)");
     for (const [label, value] of formatTakenOnDetails(metadata.takenOnDetails)) {
-      addPhotoInfoRow(details, label, value === null ? "मूल EXIF में उपलब्ध नहीं" : value);
+      addPhotoInfoRow(details, label, value === null ? "डेमो • उपलब्ध नहीं" : value);
     }
     if (exportDetails && !metadata.cameraModel && !metadata.cameraMake) {
       addPhotoInfoRow(details, "Camera identity", "मूल फोटो के EXIF में उपलब्ध नहीं");
@@ -750,6 +737,8 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
 
   async function refreshPhotoInfo() {
     const generation = ++photoInfoGeneration;
+    for (const url of photoPreviewUrls) URL.revokeObjectURL(url);
+    photoPreviewUrls.clear();
     photoInfoList.replaceChildren();
     if (!selectedImageFiles.length) {
       photoInfoPanel.hidden = true;
@@ -1075,6 +1064,8 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
       try { activeSession.stop(); } catch (_) {}
     }
     releaseMediaUrl();
+    for (const url of photoPreviewUrls) URL.revokeObjectURL(url);
+    photoPreviewUrls.clear();
   });
 
   // Contract exposed to the future local C++23/WebAssembly controller.
