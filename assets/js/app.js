@@ -694,26 +694,19 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
     addPhotoInfoRow(details, "Last modified", formatInfoDate(metadata.lastModified));
     addPhotoInfoRow(details, "Kind", photoKindLabel(metadata.kind));
     const cameraIdentity = [metadata.cameraMake, metadata.cameraModel].filter(Boolean).join(" ").trim();
-    addPhotoInfoRow(details, "Camera identity", cameraIdentity || "डेमो • V2109 (वास्तविक EXIF में उपलब्ध नहीं)");
+    addPhotoInfoRow(details, "Camera identity", cameraIdentity || "मूल EXIF में उपलब्ध नहीं");
     const locationName = exportDetails && exportDetails.location
       ? exportDetails.location
       : selectedDownloadLocationLabel
         ? selectedDownloadLocationLabel
-        : "डेमो • /storage/emulated/0/DCIM/Camera/ (वास्तविक सेव स्थान की पुष्टि नहीं)";
+        : "वास्तविक सेव स्थान उपलब्ध नहीं";
     addPhotoInfoRow(details, "Location", locationName + (file.name ? " / " + file.name : ""));
-    addPhotoInfoRow(details, "Camera settings", "डेमो मान जहाँ मूल EXIF उपलब्ध नहीं; वास्तविक मान अलग दर्शाए जाएँगे");
-    const demoSettings = {
-      aperture: "f/1.8", shutterSpeed: "1/14 s", iso: "8350",
-      focalLength: "3.96 mm", focalLength35mm: "26 mm"
-    };
     for (const [label, key] of buildCameraSettings(metadata)) {
-      const demo = demoSettings[key];
       const value = metadata.cameraSettings && metadata.cameraSettings[key] != null
         ? String(metadata.cameraSettings[key])
-        : (demo ? "डेमो • " + demo : "डेमो • उपलब्ध नहीं");
+        : "मूल EXIF में उपलब्ध नहीं";
       addPhotoInfoRow(details, label, value);
     }
-    addPhotoInfoRow(details, "Lens details", "मूल फोटो के EXIF में दर्ज वास्तविक मान");
     for (const [label, value] of buildLensDetails(metadata)) {
       addPhotoInfoRow(details, label, value === null ? "मूल EXIF में उपलब्ध नहीं" : String(value));
     }
@@ -724,12 +717,9 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
     }
     addPhotoInfoRow(details, "Taken on", metadata.takenOn
       ? metadata.takenOn
-      : "डेमो • " + formatInfoDate(metadata.lastModified) + " (कैप्चर समय सत्यापित नहीं)");
+      : (exportDetails ? "ऐप निर्यात समय EXIF में उपलब्ध नहीं" : "मूल कैप्चर समय EXIF में उपलब्ध नहीं"));
     for (const [label, value] of formatTakenOnDetails(metadata.takenOnDetails)) {
-      addPhotoInfoRow(details, label, value === null ? "डेमो • उपलब्ध नहीं" : value);
-    }
-    if (exportDetails && !metadata.cameraModel && !metadata.cameraMake) {
-      addPhotoInfoRow(details, "Camera identity", "मूल फोटो के EXIF में उपलब्ध नहीं");
+      addPhotoInfoRow(details, label, value === null ? "मूल EXIF में उपलब्ध नहीं" : value);
     }
     card.append(title, details);
     return card;
