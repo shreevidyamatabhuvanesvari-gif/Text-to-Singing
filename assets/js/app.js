@@ -434,6 +434,7 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
     }
     if (selectedDownloadDirectory) {
       const reservedNames = new Set();
+      const savedFiles = [];
       for (const file of files) {
         const sourceHash = await sha256Hex(file);
         const handle = await createUniquePhotoHandle(selectedDownloadDirectory, file.name, reservedNames);
@@ -449,9 +450,10 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
         if (savedFile.size !== file.size || await sha256Hex(savedFile) !== sourceHash) {
           throw new Error(file.name + " की सेव कॉपी byte-for-byte सत्यापन में विफल हुई।");
         }
+        savedFiles.push(savedFile);
       }
       selectedDownloadLocationLabel = "चुना गया फ़ोल्डर: " + String(selectedDownloadDirectory.name || "चयनित फ़ोल्डर");
-      return { count: files.length, totalBytes, verified: true };
+      return { count: files.length, totalBytes, verified: true, savedFiles };
     }
 
     for (let index = 0; index < files.length; index += 1) {
@@ -529,10 +531,9 @@ import { createFullHdPhoto, getFullHdLayout } from "./photo-export.js?v=20270101
 
       const saveResult = await savePhotoFiles(exports.map((item) => item.exportedFile));
       if (saveResult.verified) {
-        for (const item of exports) {
-          const handle = await selectedDownloadDirectory.getFileHandle(item.exportedFile.name);
-          item.savedFile = await handle.getFile();
-        }
+        exports.forEach((item, index) => {
+          item.savedFile = saveResult.savedFiles[index];
+        });
       }
 
       if (generation === photoInfoGeneration) {
