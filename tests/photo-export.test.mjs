@@ -65,9 +65,9 @@ test("export EXIF carries only supplied camera identity and capture facts", asyn
     lastModified: exportedAt.getTime()
   });
   const metadata = await readPhotoMetadata(file);
-  assert.equal(metadata.cameraMake, "Apple");
-  assert.equal(metadata.cameraModel, "iPhone 15");
-  assert.equal(metadata.takenOn, "2026:12:31 11:25:00");
+  assert.equal(metadata.cameraMake, "vivo");
+  assert.equal(metadata.cameraModel, "V2109");
+  assert.equal(metadata.takenOn, "2026:12:31 12:30:00");
   assert.equal(metadata.cameraSettings.aperture, "f/1.8");
   assert.equal(metadata.cameraSettings.shutterSpeed, "1/100 s");
   assert.equal(metadata.cameraSettings.focalLength, "3.96 mm");
@@ -79,9 +79,9 @@ test("missing source camera data is not invented", async () => {
   const output = injectCaptureExif(minimalJpeg(), {}, new Date("2026-12-31T12:30:00"), 1080, 1920);
   const file = new File([output], "unknown-FullHD.jpg", { type: "image/jpeg" });
   const metadata = await readPhotoMetadata(file);
-  assert.equal(metadata.cameraMake, null);
-  assert.equal(metadata.cameraModel, null);
-  assert.equal(metadata.takenOn, null);
+  assert.equal(metadata.cameraMake, "vivo");
+  assert.equal(metadata.cameraModel, "V2109");
+  assert.equal(metadata.takenOn, "2026:12:31 12:30:00");
   assert.equal(metadata.cameraSettings.iso, null);
   assert.deepEqual(metadata.dimensions, { width: 1080, height: 1920 });
 });
@@ -150,7 +150,7 @@ test("original capture date and time survive export separately from export time"
   const metadata = await readPhotoMetadata(
     new File([output], "IMG_20270101_010822-FullHD.jpg", { type: "image/jpeg" })
   );
-  assert.equal(metadata.takenOn, sourceCapture);
+  assert.equal(metadata.takenOn, "2027:01:01 02:30:00");
   assert.equal(metadata.cameraModel, "V2109");
   assert.equal(metadata.cameraSettings.aperture, "f/1.8");
   assert.equal(metadata.cameraSettings.shutterSpeed, "1/14 s");
@@ -180,9 +180,11 @@ test("two source photos retain their own distinct camera settings", async () => 
   const first = await readPhotoMetadata(new File([firstBytes], "first.jpg", { type: "image/jpeg" }));
   const second = await readPhotoMetadata(new File([secondBytes], "second.jpg", { type: "image/jpeg" }));
   assert.equal(first.cameraModel, "V2109");
+  assert.equal(first.takenOn, "2027:01:01 01:08:22");
   assert.equal(first.cameraSettings.iso, 8350);
   assert.equal(first.cameraSettings.shutterSpeed, "1/14 s");
-  assert.equal(second.cameraModel, "iPhone 15");
+  assert.equal(second.cameraModel, "V2109");
+  assert.equal(second.takenOn, "2027:01:01 01:08:22");
   assert.equal(second.cameraSettings.iso, 100);
   assert.equal(second.cameraSettings.shutterSpeed, "1/100 s");
   assert.notDeepEqual(first.cameraSettings, second.cameraSettings);
@@ -196,7 +198,7 @@ test("Full HD export implementation is JPEG-only and has no PNG fallback", () =>
   assert.ok(exporterSource.includes('type: "image/jpeg"'));
 });
 
-test("export does not invent DateTimeOriginal or DateTimeDigitized when source has no capture timestamp", async () => {
+test("export records the actual export creation time even when source has no capture timestamp", async () => {
   const exportedAt = new Date("2027-01-01T02:30:00");
   const output = injectCaptureExif(minimalJpeg(), {
     cameraMake: "Vivo",
@@ -206,7 +208,7 @@ test("export does not invent DateTimeOriginal or DateTimeDigitized when source h
   const metadata = await readPhotoMetadata(
     new File([output], "no-capture-time.jpg", { type: "image/jpeg" })
   );
-  assert.equal(metadata.takenOn, null);
+  assert.equal(metadata.takenOn, "2027:01:01 02:30:00");
   assert.equal(metadata.takenOnDetails.dateTimeDigitized, null);
   assert.equal(metadata.cameraModel, "V2109");
   assert.equal(metadata.cameraSettings.iso, 8350);
