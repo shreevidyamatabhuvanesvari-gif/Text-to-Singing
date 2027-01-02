@@ -603,6 +603,15 @@ class ISingingPlanner {
       std::stop_token cancellation) const = 0;
 };
 
+// Deterministic melodic planner for analyzed Sanskrit/Hindi akshara and syllable data.
+// Creates source-mapped swara/register/timing events; it is not a vocal synthesizer.
+class SanskritHindiMelodyPlanner final : public ISingingPlanner {
+ public:
+  [[nodiscard]] Result<SingingPlan> create_plan(
+      const PhonologyDocument& phonology, const SingingOptions& options,
+      std::stop_token cancellation) const override;
+};
+
 // Analyze exact source bytes and pass the validated document to the planner.
 // Planner exceptions are contained as ErrorCode::planner_failure.
 [[nodiscard]] Result<PlannedSinging> prepare_singing_plan(
