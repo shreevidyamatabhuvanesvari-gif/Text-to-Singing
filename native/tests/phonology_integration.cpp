@@ -1,6 +1,6 @@
 // PURE-PRODUCTION-LEVEL-5
-// Permanent native integration tests for Sanskrit/Hindi analysis and TTS planning.
-// These tests validate text/plan contracts; they do not certify voice quality or audio output.
+// Permanent integration tests for Sanskrit/Hindi phonology, TTS orchestration and melody planning.
+// These tests certify planning contracts only, not acoustic quality or PCM rendering.
 
 #include <swar/engine_internal.hpp>
 
@@ -12,6 +12,7 @@
 #include <string>
 #include <stop_token>
 #include <string_view>
+#include <utility>
 
 namespace {
 using namespace swar::detail;
@@ -48,21 +49,13 @@ class RecordingPlanner final : public ISingingPlanner {
     observed_syllables = phonology.syllables.size();
     observed_fingerprint = phonology.source_fingerprint;
     observed_byte_length = phonology.source_byte_length;
-
     if (cancellation.stop_requested()) return std::unexpected(fail(ErrorCode::cancelled));
-    if (behavior_ == Behavior::return_error) {
-      return std::unexpected(fail(ErrorCode::planner_failure));
-    }
-    if (behavior_ == Behavior::throw_exception) {
-      throw std::runtime_error("simulated planner exception");
-    }
+    if (behavior_ == Behavior::return_error) return std::unexpected(fail(ErrorCode::planner_failure));
+    if (behavior_ == Behavior::throw_exception) throw std::runtime_error("simulated planner exception");
     if (behavior_ == Behavior::request_cancel) {
-      if (cancellation_source_ == nullptr) {
-        return std::unexpected(fail(ErrorCode::invalid_argument));
-      }
+      if (cancellation_source_ == nullptr) return std::unexpected(fail(ErrorCode::invalid_argument));
       cancellation_source_->request_stop();
     }
-
     SingingPlan plan;
     plan.sample_rate = 48'000;
     plan.tempo_bpm = options.tempo_bpm;
@@ -72,7 +65,6 @@ class RecordingPlanner final : public ISingingPlanner {
     plan.source_byte_length = phonology.source_byte_length;
     plan.source_fingerprint = phonology.source_fingerprint;
     if (behavior_ == Behavior::return_invalid_plan) return plan;
-
     plan.events.reserve(phonology.syllables.size());
     for (std::size_t index = 0; index < phonology.syllables.size(); ++index) {
       const auto swara = static_cast<Swara>(index % 7U);
@@ -101,7 +93,6 @@ void test_sanskrit_hindi_and_mixed_analysis() {
   CHECK(sanskrit_result->source_byte_length == sanskrit.size());
   CHECK(sanskrit_result->source_fingerprint == source_fingerprint(sanskrit));
   CHECK(sanskrit_result->syllables.size() == 5U);
-
   auto sanskrit_source = validate_source_text(SourceTextView{sanskrit});
   CHECK(sanskrit_source);
   CHECK(validate_phonology(sanskrit_result.value(), sanskrit_source.value()));
@@ -214,10 +205,70 @@ void test_tts_planning_receives_analyzed_document() {
   CHECK(validate_singing_plan(prepared->plan, prepared->phonology));
 }
 
+void test_production_melody_planner() {
+  constexpr std::string_view source = "नमः शिवाय॥ नमः शिवाय";
+  const auto phonology = analyze_sanskrit_hindi(SourceTextView{source}, {});
+  CHECK(phonology);
+  const SanskritHindiMelodyPlanner planner;
+  const SingingOptions medium{72, 240'000, Laya::madhya, true};
+  const auto prepared = prepare_singing_plan(SourceTextView{source}, medium, planner);
+  CHECK(prepared);
+  CHECK(prepared->phonology.source_fingerprint == source_fingerprint(source));
+  CHECK(prepared->plan.events.size() == prepared->phonology.syllables.size());
+  CHECK(validate_singing_plan(prepared->plan, prepared->phonology));
+  CHECK(prepared->plan.events.front().swara == Swara::sa);
+
+  bool has_melodic_movement = false;
+  for (std::size_t index = 1; index < prepared->plan.events.size(); ++index) {
+    const auto& prior = prepared->plan.events[index - 1U];
+    const auto& current = prepared->plan.events[index];
+    CHECK(current.syllable_index == index);
+    CHECK(current.frequency_millihz >= kMinPitchMilliHz);
+    CHECK(current.frequency_millihz <= kMaxPitchMilliHz);
+    CHECK(current.duration_frames > 0U);
+    has_melodic_movement = has_melodic_movement || current.frequency_millihz != prior.frequency_millihz;
+  }
+  CHECK(has_melodic_movement);
+
+  std::size_t second_phrase_index = phonology->syllables.size();
+  for (std::size_t index = 1; index < phonology->syllables.size(); ++index) {
+    const auto previous_end = phonology->syllables[index - 1U].phonemes.end;
+    const auto current_begin = phonology->syllables[index].phonemes.begin;
+    for (std::size_t phone = previous_end; phone < current_begin; ++phone) {
+      if (phonology->phonemes[phone].id == PhonemeId::long_pause) {
+        second_phrase_index = index;
+        break;
+      }
+    }
+    if (second_phrase_index != phonology->syllables.size()) break;
+  }
+  CHECK(second_phrase_index < phonology->syllables.size());
+  CHECK(prepared->plan.events[second_phrase_index].swara == Swara::sa);
+
+  const SingingOptions slow{72, 240'000, Laya::vilambit, true};
+  const SingingOptions fast{72, 240'000, Laya::drut, true};
+  const auto slow_plan = planner.create_plan(phonology.value(), slow, {});
+  const auto fast_plan = planner.create_plan(phonology.value(), fast, {});
+  CHECK(slow_plan);
+  CHECK(fast_plan);
+  CHECK(slow_plan->events.front().duration_frames > fast_plan->events.front().duration_frames);
+
+  const SingingOptions alternate_tonic{72, 196'000, Laya::madhya, true};
+  const auto alternate_plan = planner.create_plan(phonology.value(), alternate_tonic, {});
+  CHECK(alternate_plan);
+  CHECK(alternate_plan->tonic_millihz == alternate_tonic.tonic_millihz);
+  CHECK(alternate_plan->events.front().frequency_millihz == alternate_tonic.tonic_millihz);
+
+  std::stop_source cancellation;
+  cancellation.request_stop();
+  const auto cancelled = planner.create_plan(phonology.value(), medium, cancellation.get_token());
+  CHECK(!cancelled);
+  CHECK(cancelled.error().code == ErrorCode::cancelled);
+}
+
 void test_tts_planning_fails_closed() {
   constexpr std::string_view source = "नमः शिवाय";
   RecordingPlanner planner;
-
   const SingingOptions invalid_options{0, 240'000, Laya::madhya, true};
   const auto invalid = prepare_singing_plan(SourceTextView{source}, invalid_options, planner);
   CHECK(!invalid);
@@ -257,12 +308,17 @@ void test_tts_planning_fails_closed() {
   CHECK(cancelled_during.error().code == ErrorCode::cancelled);
 }
 
-struct TestCase final { std::string_view name; void (*run)(); };
+struct TestCase final {
+  std::string_view name;
+  void (*run)();
+};
+
 constexpr TestCase tests[]{
   {"sanskrit_hindi_mixed_analysis", test_sanskrit_hindi_and_mixed_analysis},
   {"clusters_marks_source_spans", test_devanagari_clusters_marks_and_source_spans},
   {"invalid_input_cancellation", test_invalid_input_and_cancellation},
   {"tts_planner_handoff", test_tts_planning_receives_analyzed_document},
+  {"production_melody_planner", test_production_melody_planner},
   {"tts_fail_closed", test_tts_planning_fails_closed},
 };
 } // namespace
@@ -280,6 +336,6 @@ int main() {
     }
   }
   std::cout << "Passed " << passed << '/' << (sizeof(tests) / sizeof(tests[0]))
-            << " integration suites; " << assertion_count << " assertions.\n";
+            << " phonology/TTS integration suites; " << assertion_count << " assertions.\n";
   return 0;
 }
