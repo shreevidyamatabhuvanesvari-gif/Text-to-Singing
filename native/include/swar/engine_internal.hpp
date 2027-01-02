@@ -35,7 +35,7 @@ enum class ErrorCode : std::uint16_t {
   invalid_source_span, source_mismatch, invalid_phonology, invalid_singing_plan,
   invalid_voice_bank, missing_phoneme_coverage, invalid_pcm_format, invalid_pcm_chunk,
   non_finite_pcm, pcm_out_of_range, non_contiguous_pcm, sink_failure, cancelled,
-  resource_limit, not_ready,
+  resource_limit, not_ready, planner_failure,
 };
 
 struct Error final {
@@ -401,6 +401,13 @@ struct SingingPlan final {
   std::vector<NoteEvent> events;
 };
 
+// Validated hand-off from immutable source analysis to melodic planning.
+// The phonology document is retained for later source-mapped synthesis.
+struct PlannedSinging final {
+  PhonologyDocument phonology;
+  SingingPlan plan;
+};
+
 [[nodiscard]] inline Status validate_singing_plan(const SingingPlan& plan,
                                                   const PhonologyDocument& phonology) noexcept {
   if (plan.sample_rate < kMinSampleRate || plan.sample_rate > kMaxSampleRate ||
@@ -595,6 +602,12 @@ class ISingingPlanner {
       const PhonologyDocument& phonology, const SingingOptions& options,
       std::stop_token cancellation) const = 0;
 };
+
+// Analyze exact source bytes and pass the validated document to the planner.
+// Planner exceptions are contained as ErrorCode::planner_failure.
+[[nodiscard]] Result<PlannedSinging> prepare_singing_plan(
+    SourceTextView source, const SingingOptions& options,
+    const ISingingPlanner& planner, std::stop_token cancellation = {});
 
 class IVocalSynthesizer {
  public:
