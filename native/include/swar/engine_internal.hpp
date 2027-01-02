@@ -356,6 +356,12 @@ struct PhonologyDocument final {
   return {};
 }
 
+// Public callable entry point for the in-process Sanskrit/Hindi phonology module.
+// The caller retains source.utf8 bytes unchanged for the complete analysis/session lifetime.
+// Cancellation is cooperative and reported as ErrorCode::cancelled.
+[[nodiscard]] Result<PhonologyDocument> analyze_sanskrit_hindi(
+    SourceTextView source, std::stop_token cancellation);
+
 enum class Swara : std::uint8_t { sa, re, ga, ma, pa, dha, ni };
 enum class Laya : std::uint8_t { vilambit, madhya, drut };
 
